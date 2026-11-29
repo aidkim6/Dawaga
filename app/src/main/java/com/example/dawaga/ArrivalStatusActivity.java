@@ -1,3 +1,4 @@
+
 package com.example.dawaga;
 
 import com.example.dawaga.location.LocationErrorActivity;
@@ -13,6 +14,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ImageButton;
@@ -114,6 +116,12 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         });
 
         recyclerView = findViewById(R.id.member_recycler_view);
+
+        // 뒤로가기 버튼
+        ImageButton btnBack = findViewById(R.id.btn_back);
+        btnBack.setOnClickListener(v -> {
+            finish();
+        });
 
         // Firebase 초기화
         firebaseManager = new DawagaFirebaseManager();
@@ -415,7 +423,6 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         // 돌아오면 onResume에서 다시 startLocationSharingIfReady()가 불린다
     }
 
-    // 지도 시작
     // 지도 시작
     private void startMap() {
 
