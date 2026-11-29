@@ -27,6 +27,13 @@ public class MemberStatusAdapter
     private final double destinationLat;
     private final double destinationLng;
     private final String currentUserId;
+    private String hostId;
+
+    // 방장 ID 설정
+    public void setHostId(String hostId) {
+        this.hostId = hostId;
+        notifyDataSetChanged();
+    }
 
     public MemberStatusAdapter(
             double destinationLat,
@@ -173,6 +180,18 @@ public class MemberStatusAdapter
             holder.tvNickname.setText(nickname);
         }
 
+        // 방장 여부 확인
+        boolean isHost =
+                hostId != null
+                        && hostId.equals(memberUserId);
+
+        // 방장에게만 배지 표시
+        if (isHost) {
+            holder.tvHostBadge.setVisibility(View.VISIBLE);
+        } else {
+            holder.tvHostBadge.setVisibility(View.GONE);
+        }
+
         // 순위 표시
         holder.tvRank.setText(
                 (position + 1) + "."
@@ -253,6 +272,7 @@ public class MemberStatusAdapter
         TextView tvNickname;
         TextView tvDistance;
         TextView tvArrivalStatus;
+        TextView tvHostBadge;
 
         public MemberViewHolder(
                 @NonNull View itemView
@@ -274,6 +294,10 @@ public class MemberStatusAdapter
 
             tvArrivalStatus = itemView.findViewById(
                     R.id.tv_arrival_status
+            );
+
+            tvHostBadge = itemView.findViewById(
+                    R.id.tv_host_badge
             );
         }
     }

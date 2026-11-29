@@ -8,6 +8,7 @@
     android:layout_marginBottom="8dp"
     android:background="@drawable/bg_result_box">
 
+    <!-- 도착 순위 -->
     <TextView
         android:id="@+id/tv_rank"
         android:layout_width="28dp"
@@ -17,17 +18,30 @@
         android:textSize="18sp"
         android:textStyle="bold" />
 
+    <!-- 참여자 이름 -->
     <TextView
         android:id="@+id/tv_rank_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:layout_marginStart="12dp"
-        android:text="지민"
+        android:text=""
         android:textColor="#1D3557"
         android:textSize="15sp"
         android:textStyle="bold" />
 
+    <!-- 도착 상태 -->
+    <TextView
+        android:id="@+id/tv_result_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:text="정시 도착"
+        android:textColor="#25845A"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <!-- 도착 시간 -->
     <TextView
         android:id="@+id/tv_arrival_time"
         android:layout_width="wrap_content"

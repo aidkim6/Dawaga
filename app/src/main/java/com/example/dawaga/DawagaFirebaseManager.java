@@ -105,6 +105,7 @@ public class DawagaFirebaseManager {
         );
     }
 
+
     private void createUniqueRoom(
             String roomName,
             double destLat,
@@ -144,35 +145,75 @@ public class DawagaFirebaseManager {
                         return;
                     }
 
-                    Map<String, Object> roomData = new HashMap<>();
+                    // 사용자 정보에서 방장 닉네임 가져오기
+                    db.collection("users")
+                            .document(hostId)
+                            .get()
+                            .addOnSuccessListener(userSnapshot -> {
 
-                    roomData.put("roomCode", roomCode);
-                    roomData.put("roomName", roomName);
-                    roomData.put("destLatitude", destLat);
-                    roomData.put("destLongitude", destLng);
-                    roomData.put("meetTime", meetTimeMillis);
-                    roomData.put("hostId", hostId);
-                    roomData.put("status", "ACTIVE");
+                                String nickname =
+                                        userSnapshot.getString("nickname");
 
-                    roomData.put(
-                            "expirationTime",
-                            meetTimeMillis + 60 * 60 * 1000L
-                    );
+                                if (nickname == null || nickname.trim().isEmpty()) {
+                                    nickname = "방장";
+                                }
 
-                    roomData.put(
-                            "createdAt",
-                            System.currentTimeMillis()
-                    );
+                                long now = System.currentTimeMillis();
 
-                    db.collection("rooms")
-                            .document(roomCode)
-                            .set(roomData)
-                            .addOnSuccessListener(aVoid ->
-                                    callback.onSuccess(roomData))
+                                // 약속방 정보
+                                Map<String, Object> roomData =
+                                        new HashMap<>();
+
+                                roomData.put("roomCode", roomCode);
+                                roomData.put("roomName", roomName);
+                                roomData.put("destLatitude", destLat);
+                                roomData.put("destLongitude", destLng);
+                                roomData.put("meetTime", meetTimeMillis);
+                                roomData.put("hostId", hostId);
+                                roomData.put("status", "ACTIVE");
+
+                                roomData.put(
+                                        "expirationTime",
+                                        meetTimeMillis + 30 * 60 * 1000L
+                                );
+
+                                roomData.put("createdAt", now);
+
+                                // 방장 참여자 정보
+                                Map<String, Object> hostMemberData =
+                                        new HashMap<>();
+
+                                hostMemberData.put("userId", hostId);
+                                hostMemberData.put("nickname", nickname);
+                                hostMemberData.put("status", "MOVING");
+                                hostMemberData.put("joinedAt", now);
+
+                                DocumentReference roomRef =
+                                        db.collection("rooms")
+                                                .document(roomCode);
+
+                                DocumentReference hostMemberRef =
+                                        roomRef.collection("members")
+                                                .document(hostId);
+
+                                // 방 정보와 방장 정보를 함께 저장
+                                db.batch()
+                                        .set(roomRef, roomData)
+                                        .set(hostMemberRef, hostMemberData)
+                                        .commit()
+                                        .addOnSuccessListener(aVoid -> {
+                                            Log.d(TAG, "방 생성 및 방장 등록 성공");
+                                            callback.onSuccess(roomData);
+                                        })
+                                        .addOnFailureListener(callback::onFailure);
+
+                            })
                             .addOnFailureListener(callback::onFailure);
+
                 })
                 .addOnFailureListener(callback::onFailure);
     }
+
 
     // ==============================
     // 약속방 참여 및 정보 조회
@@ -204,10 +245,15 @@ public class DawagaFirebaseManager {
 
                     String status = snapshot.getString("status");
 
+                    android.util.Log.e(
+                            "DawagaRoom",
+                            "roomCode=" + roomCode
+                                    + ", status=" + status
+                                    + ", closeReason=" + snapshot.getString("closeReason")
+                    );
+
                     if (!"ACTIVE".equals(status)) {
-                        callback.onFailure(
-                                new Exception("현재 참여할 수 없는 약속방입니다.")
-                        );
+                        callback.onFailure(new Exception("현재 참여할 수 없는 약속방입니다. status=" + status));
                         return;
                     }
 
@@ -532,6 +578,264 @@ public class DawagaFirebaseManager {
         }).addOnFailureListener(listener::onFailure);
     }
 
+
+// ==============================
+// 전원 도착 시 자동 약속방 종료
+// ==============================
+
+    public void autoCloseRoomIfAllArrived(String roomCode) {
+
+        if (roomCode == null || roomCode.trim().isEmpty()) {
+            return;
+        }
+
+        DocumentReference roomRef = db.collection("rooms")
+                .document(roomCode.toUpperCase());
+
+        // 1. 약속방 정보 확인
+        roomRef.get().addOnSuccessListener(roomSnapshot -> {
+
+            if (!roomSnapshot.exists()
+                    || !"ACTIVE".equals(roomSnapshot.getString("status"))) {
+                return;
+            }
+
+            Object meetTimeValue = roomSnapshot.get("meetTime");
+
+            long meetTime = meetTimeValue instanceof Number
+                    ? ((Number) meetTimeValue).longValue()
+                    : 0L;
+
+            // 2. 전체 참여자 정보 조회
+            roomRef.collection("members")
+                    .get()
+                    .addOnSuccessListener(memberSnapshots -> {
+
+                        if (memberSnapshots.isEmpty()) {
+                            return;
+                        }
+
+                        List<Map<String, Object>> finalResults =
+                                new ArrayList<>();
+
+                        // 3. 모든 참여자가 도착했는지 확인
+                        for (DocumentSnapshot memberSnapshot
+                                : memberSnapshots.getDocuments()) {
+
+                            Map<String, Object> member =
+                                    memberSnapshot.getData();
+
+                            if (member == null
+                                    || !"ARRIVED".equals(member.get("status"))) {
+                                return;
+                            }
+
+                            Map<String, Object> result =
+                                    new HashMap<>(member);
+
+                            result.put("userId", memberSnapshot.getId());
+
+                            Object arrivedAtValue = member.get("arrivedAt");
+
+                            long arrivedAt = arrivedAtValue instanceof Number
+                                    ? ((Number) arrivedAtValue).longValue()
+                                    : System.currentTimeMillis();
+
+                            result.put(
+                                    "resultStatus",
+                                    arrivedAt <= meetTime ? "ON_TIME" : "LATE"
+                            );
+
+                            finalResults.add(result);
+                        }
+
+                        // 4. 트랜잭션으로 중복 종료 방지
+                        db.runTransaction(transaction -> {
+
+                            DocumentSnapshot currentRoom =
+                                    transaction.get(roomRef);
+
+                            if (!currentRoom.exists()
+                                    || !"ACTIVE".equals(
+                                    currentRoom.getString("status"))) {
+                                return false;
+                            }
+
+                            long now = System.currentTimeMillis();
+
+                            Map<String, Object> closeData = new HashMap<>();
+
+                            closeData.put("status", "CLOSED");
+                            closeData.put("closedBy", "SYSTEM");
+                            closeData.put("closeReason", "ALL_ARRIVED");
+                            closeData.put("closedAt", now);
+                            closeData.put("finalResults", finalResults);
+                            closeData.put("resultsSavedAt", now);
+
+                            transaction.update(roomRef, closeData);
+
+                            return true;
+
+                        }).addOnSuccessListener(closed -> {
+
+                            if (closed) {
+                                Log.d(TAG, "전원 도착으로 약속 자동 종료");
+                            }
+
+                        }).addOnFailureListener(e ->
+                                Log.e(TAG, "자동 약속 종료 실패", e)
+                        );
+
+                    })
+                    .addOnFailureListener(e ->
+                            Log.e(TAG, "참여자 정보 조회 실패", e)
+                    );
+
+        }).addOnFailureListener(e ->
+                Log.e(TAG, "약속방 정보 조회 실패", e)
+        );
+    }
+
+    // ==============================
+// 약속 시간 + 30분 경과 시 자동 종료
+// ==============================
+
+    public void autoCloseRoomAfterExpiration(String roomCode) {
+
+        if (roomCode == null || roomCode.trim().isEmpty()) {
+            return;
+        }
+
+        DocumentReference roomRef = db.collection("rooms")
+                .document(roomCode.toUpperCase());
+
+        db.runTransaction(transaction -> {
+
+            DocumentSnapshot roomSnapshot =
+                    transaction.get(roomRef);
+
+            if (!roomSnapshot.exists()
+                    || !"ACTIVE".equals(roomSnapshot.getString("status"))) {
+                return false;
+            }
+
+            Object expirationValue =
+                    roomSnapshot.get("expirationTime");
+
+            if (!(expirationValue instanceof Number)) {
+                return false;
+            }
+
+            long expirationTime =
+                    ((Number) expirationValue).longValue();
+
+            if (System.currentTimeMillis() < expirationTime) {
+                return false;
+            }
+
+            Map<String, Object> closeData = new HashMap<>();
+
+            closeData.put("status", "CLOSING");
+            closeData.put("closingAt", System.currentTimeMillis());
+
+            transaction.update(roomRef, closeData);
+
+            return true;
+
+        }).addOnSuccessListener(closing -> {
+
+            if (!closing) {
+                return;
+            }
+
+            // 최종 결과 생성
+            roomRef.get().addOnSuccessListener(roomSnapshot -> {
+
+                Object meetTimeValue = roomSnapshot.get("meetTime");
+
+                long meetTime = meetTimeValue instanceof Number
+                        ? ((Number) meetTimeValue).longValue()
+                        : 0L;
+
+                roomRef.collection("members")
+                        .get()
+                        .addOnSuccessListener(memberSnapshots -> {
+
+                            List<Map<String, Object>> finalResults =
+                                    new ArrayList<>();
+
+                            for (DocumentSnapshot memberSnapshot :
+                                    memberSnapshots.getDocuments()) {
+
+                                Map<String, Object> member =
+                                        memberSnapshot.getData();
+
+                                if (member == null) {
+                                    continue;
+                                }
+
+                                Map<String, Object> result =
+                                        new HashMap<>(member);
+
+                                result.put("userId", memberSnapshot.getId());
+
+                                Object arrivedAtValue =
+                                        member.get("arrivedAt");
+
+                                if ("ARRIVED".equals(member.get("status"))
+                                        && arrivedAtValue instanceof Number) {
+
+                                    long arrivedAt =
+                                            ((Number) arrivedAtValue).longValue();
+
+                                    result.put(
+                                            "resultStatus",
+                                            arrivedAt <= meetTime
+                                                    ? "ON_TIME"
+                                                    : "LATE"
+                                    );
+
+                                } else {
+                                    result.put("resultStatus", "NO_SHOW");
+                                }
+
+                                finalResults.add(result);
+                            }
+
+                            long now = System.currentTimeMillis();
+
+                            Map<String, Object> closeData =
+                                    new HashMap<>();
+
+                            closeData.put("status", "CLOSED");
+                            closeData.put("closedBy", "SYSTEM");
+                            closeData.put("closeReason", "TIME_LIMIT");
+                            closeData.put("closedAt", now);
+                            closeData.put("finalResults", finalResults);
+                            closeData.put("resultsSavedAt", now);
+
+                            roomRef.update(closeData)
+                                    .addOnSuccessListener(aVoid ->
+                                            Log.d(TAG, "약속 시간 경과로 자동 종료 완료")
+                                    )
+                                    .addOnFailureListener(e ->
+                                            Log.e(TAG, "자동 종료 결과 저장 실패", e)
+                                    );
+
+                        })
+                        .addOnFailureListener(e ->
+                                Log.e(TAG, "참여자 정보 조회 실패", e)
+                        );
+
+            }).addOnFailureListener(e ->
+                    Log.e(TAG, "약속방 정보 조회 실패", e)
+            );
+
+        }).addOnFailureListener(e ->
+                Log.e(TAG, "약속 자동 종료 실패", e)
+        );
+    }
+
     // 마감 실패 시 ACTIVE로 복구
     private void restoreRoomAfterCloseFailure(
             DocumentReference roomRef,
@@ -610,7 +914,11 @@ public class DawagaFirebaseManager {
                                 }
                             }
 
+                            // 참여자 목록 전달
                             listener.onMembersUpdated(memberList);
+
+                            // 모든 참여자가 도착했는지 확인
+                            autoCloseRoomIfAllArrived(roomCode);
                         });
     }
 

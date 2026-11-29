@@ -292,20 +292,93 @@ public class MainActivity extends AppCompatActivity {
         card.addView(topRow);
         card.addView(tvMeta);
 
-        card.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, PromiseWaitingActivity.class);
-            intent.putExtra("promise_title", title);
-            intent.putExtra("promise_date", date);
-            intent.putExtra("promise_time", time);
-            intent.putExtra("promise_place", place);
-            intent.putExtra("room_code", roomCode);
-            startActivity(intent);
-        });
 
-        layoutActivePromiseList.addView(card, 0);
+        card.setOnClickListener(v -> {
+
+            if (roomCode == null || roomCode.trim().isEmpty()) {
+                Toast.makeText(
+                        MainActivity.this,
+                        "약속 코드를 확인할 수 없습니다.",
+                        Toast.LENGTH_SHORT
+                ).show();
+                return;
+            }
+
+            String safeRoomCode = roomCode.trim().toUpperCase(Locale.ROOT);
+
+            FirebaseFirestore.getInstance()
+                    .collection("rooms")
+                    .document(safeRoomCode)
+                    .get()
+                    .addOnSuccessListener(snapshot -> {
+
+                        if (!snapshot.exists()) {
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "약속 정보를 찾을 수 없습니다.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                            return;
+                        }
+
+                        String status = snapshot.getString("status");
+
+                        if ("ACTIVE".equals(status)) {
+
+                            Intent intent = new Intent(
+                                    MainActivity.this,
+                                    PromiseWaitingActivity.class
+                            );
+
+                            intent.putExtra("promise_title", title);
+                            intent.putExtra("promise_date", date);
+                            intent.putExtra("promise_time", time);
+                            intent.putExtra("promise_place", place);
+                            intent.putExtra("room_code", safeRoomCode);
+
+                            startActivity(intent);
+
+                        } else if (
+                                "CLOSED".equals(status)
+                                        || "CLOSING".equals(status)
+                                        || "EXPIRED".equals(status)
+                        ) {
+
+                            Intent intent = new Intent(
+                                    MainActivity.this,
+                                    ArrivalResultActivity.class
+                            );
+
+                            intent.putExtra("ROOM_CODE", safeRoomCode);
+
+                            startActivity(intent);
+
+                        } else {
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "약속 상태를 확인할 수 없습니다.",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
+
+                    })
+                    .addOnFailureListener(e -> {
+
+                        Log.e("DawagaRoom", "약속 상태 조회 실패", e);
+
+                        Toast.makeText(
+                                MainActivity.this,
+                                "약속 정보를 불러오지 못했습니다.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+
+                    });
+        });
+        layoutActivePromiseList.addView(card);
     }
 
-    private void startListeningRoom(String roomCode) {
+
+        private void startListeningRoom(String roomCode) {
         firebaseManager.listenRoomMembers(roomCode, members -> {
             Log.d("DawagaFirebase", "실시간 멤버 수신 완료! 인원수: " + members.size() + " / 데이터: " + members);
         });
@@ -527,30 +600,62 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadSavedPromises() {
-        if (layoutActivePromiseList == null || cardEmptyPromise == null) return;
+
+        Log.d("DawagaLoad", "loadSavedPromises 실행됨");
+
+        if (layoutActivePromiseList == null || cardEmptyPromise == null) {
+            Log.e("DawagaLoad", "화면 레이아웃 연결 실패!");
+            return;
+        }
+
         SharedPreferences p = getSharedPreferences("DawagaPrefs", MODE_PRIVATE);
+
         try {
             String raw = p.getString("saved_promises", "[]");
             JSONArray arr = new JSONArray(raw);
 
+            Log.d("DawagaLoad",
+                    "저장된 약속 개수: " + arr.length());
+
             layoutActivePromiseList.removeAllViews();
+
             if (arr.length() == 0) {
                 cardEmptyPromise.setVisibility(View.VISIBLE);
                 layoutActivePromiseList.setVisibility(View.GONE);
                 return;
             }
 
+            cardEmptyPromise.setVisibility(View.GONE);
+            layoutActivePromiseList.setVisibility(View.VISIBLE);
+
             for (int i = arr.length() - 1; i >= 0; i--) {
                 JSONObject obj = arr.getJSONObject(i);
+
+                String title = obj.optString("promise_title");
+                String date = obj.optString("promise_date");
+                String time = obj.optString("promise_time");
+                String place = obj.optString("promise_place");
+                String roomCode = obj.optString("room_code");
+
+                Log.d("DawagaLoad", "카드 추가: " + title);
+
                 addActivePromiseCard(
-                        obj.optString("promise_title"),
-                        obj.optString("promise_date"),
-                        obj.optString("promise_time"),
-                        obj.optString("promise_place"),
-                        obj.optString("room_code")
+                        title,
+                        date,
+                        time,
+                        place,
+                        roomCode
                 );
+
+                Log.d("DawagaLoad",
+                        "현재 카드 개수: " + layoutActivePromiseList.getChildCount());
             }
-        } catch (Exception ignored) {
+
+            Log.d("DawagaLoad",
+                    "최종 카드 개수: " + layoutActivePromiseList.getChildCount());
+
+        } catch (Exception e) {
+            Log.e("DawagaLoad", "약속 목록 불러오기 실패", e);
         }
     }
 

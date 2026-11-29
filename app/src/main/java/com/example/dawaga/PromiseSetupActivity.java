@@ -353,9 +353,18 @@ public class PromiseSetupActivity extends AppCompatActivity {
     }
 
 
-    private void saveCreatedPromiseToPrefs(String code, String title, String date, String time, String place) {
-        if (code == null || code.trim().isEmpty()) return;
-        SharedPreferences prefs = getSharedPreferences("DawagaPrefs", MODE_PRIVATE);
+
+    private void saveCreatedPromiseToPrefs(
+            String code, String title, String date, String time, String place
+    ) {
+        if (code == null || code.trim().isEmpty()) {
+            android.util.Log.e("DawagaSave", "저장 실패: roomCode가 비어 있음");
+            return;
+        }
+
+        SharedPreferences prefs =
+                getSharedPreferences("DawagaPrefs", MODE_PRIVATE);
+
         try {
             String raw = prefs.getString("saved_promises", "[]");
             JSONArray arr = new JSONArray(raw);
@@ -367,18 +376,31 @@ public class PromiseSetupActivity extends AppCompatActivity {
             newItem.put("promise_date", date != null ? date : "");
             newItem.put("promise_time", time != null ? time : "");
             newItem.put("promise_place", place != null ? place : "");
+
             updated.put(newItem);
 
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject obj = arr.getJSONObject(i);
-                if (!code.equalsIgnoreCase(obj.optString("room_code"))) {
+
+                if (!code.trim().equalsIgnoreCase(obj.optString("room_code"))) {
                     updated.put(obj);
                 }
             }
-            prefs.edit().putString("saved_promises", updated.toString()).apply();
-        } catch (Exception ignored) {
+
+            boolean saved = prefs.edit()
+                    .putString("saved_promises", updated.toString())
+                    .commit();
+
+            android.util.Log.d(
+                    "DawagaSave",
+                    "약속 저장 결과: " + saved + ", 데이터: " + updated
+            );
+
+        } catch (Exception e) {
+            android.util.Log.e("DawagaSave", "약속 저장 중 오류", e);
         }
     }
+
 
     private void showInvite() {
         if (mapView != null) {

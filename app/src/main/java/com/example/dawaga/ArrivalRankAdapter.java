@@ -21,25 +21,65 @@ public class ArrivalRankAdapter
 
     private final List<Map<String, Object>> members = new ArrayList<>();
 
-    // Firestore 멤버 목록을 받아 도착한 사람만 추리고 정렬
+    // Firebase 최종 결과 목록을 받아 정렬
     public void updateMembers(List<Map<String, Object>> newMembers) {
+
         members.clear();
 
-        for (Map<String, Object> member : newMembers) {
-            if ("ARRIVED".equals(member.get("status"))) {
-                members.add(member);
-            }
+        if (newMembers != null) {
+            members.addAll(newMembers);
         }
 
-        // 도착 시각이 빠른 순서대로 정렬
-        Collections.sort(members, (a, b) ->
-                Long.compare(getArrivedAt(a), getArrivedAt(b))
-        );
+        // 도착자 먼저, 미도착자는 마지막
+        Collections.sort(members, (a, b) -> {
+
+            String statusA = getResultStatus(a);
+            String statusB = getResultStatus(b);
+
+            int orderA = getStatusOrder(statusA);
+            int orderB = getStatusOrder(statusB);
+
+            if (orderA != orderB) {
+                return Integer.compare(orderA, orderB);
+            }
+
+            // 같은 도착 상태끼리는 도착 시간순
+            return Long.compare(
+                    getArrivedAt(a),
+                    getArrivedAt(b)
+            );
+        });
 
         notifyDataSetChanged();
     }
 
+    // 결과 상태 가져오기
+    private String getResultStatus(Map<String, Object> member) {
+
+        Object value = member.get("resultStatus");
+
+        return value == null ? "NO_SHOW" : value.toString();
+    }
+
+    // 정렬 순서: 정시 도착 → 지각 → 미도착
+    private int getStatusOrder(String status) {
+
+        switch (status) {
+            case "ON_TIME":
+                return 0;
+
+            case "LATE":
+                return 1;
+
+            case "NO_SHOW":
+            default:
+                return 2;
+        }
+    }
+
+    // 도착 시간 가져오기
     private long getArrivedAt(Map<String, Object> member) {
+
         Object value = member.get("arrivedAt");
 
         if (value instanceof Number) {
@@ -68,25 +108,73 @@ public class ArrivalRankAdapter
 
         Map<String, Object> member = members.get(position);
 
+        // 닉네임 표시
         Object nicknameValue = member.get("nickname");
+
         String nickname = nicknameValue == null
                 ? "이름 없음"
                 : nicknameValue.toString();
 
-        holder.tvRank.setText(String.valueOf(position + 1));
         holder.tvName.setText(nickname);
 
+        // 결과 상태 표시
+        String resultStatus = getResultStatus(member);
+
+        switch (resultStatus) {
+
+            case "ON_TIME":
+                holder.tvStatus.setText("정시 도착");
+                holder.tvStatus.setTextColor(
+                        android.graphics.Color.parseColor("#25845A")
+                );
+                break;
+
+            case "LATE":
+                holder.tvStatus.setText("지각");
+                holder.tvStatus.setTextColor(
+                        android.graphics.Color.parseColor("#E58A24")
+                );
+                break;
+
+            case "NO_SHOW":
+            default:
+                holder.tvStatus.setText("미도착");
+                holder.tvStatus.setTextColor(
+                        android.graphics.Color.parseColor("#D9534F")
+                );
+                break;
+        }
+
+        // 도착 순위와 시간 표시
         long arrivedAt = getArrivedAt(member);
 
-        if (arrivedAt != Long.MAX_VALUE) {
+        if ("NO_SHOW".equals(resultStatus)
+                || arrivedAt == Long.MAX_VALUE) {
+
+            holder.tvRank.setText("-");
+            holder.tvTime.setText("--:--");
+
+        } else {
+
+            // 미도착자는 순위에 포함하지 않음
+            int rank = 1;
+
+            for (int i = 0; i < position; i++) {
+
+                if (!"NO_SHOW".equals(
+                        getResultStatus(members.get(i)))) {
+                    rank++;
+                }
+            }
+
+            holder.tvRank.setText(String.valueOf(rank));
+
             SimpleDateFormat format =
                     new SimpleDateFormat("HH:mm", Locale.KOREA);
 
             holder.tvTime.setText(
                     format.format(new Date(arrivedAt))
             );
-        } else {
-            holder.tvTime.setText("--:--");
         }
     }
 
@@ -99,6 +187,7 @@ public class ArrivalRankAdapter
 
         TextView tvRank;
         TextView tvName;
+        TextView tvStatus;
         TextView tvTime;
 
         RankViewHolder(@NonNull View itemView) {
@@ -106,6 +195,7 @@ public class ArrivalRankAdapter
 
             tvRank = itemView.findViewById(R.id.tv_rank);
             tvName = itemView.findViewById(R.id.tv_rank_name);
+            tvStatus = itemView.findViewById(R.id.tv_result_status);
             tvTime = itemView.findViewById(R.id.tv_arrival_time);
         }
     }

@@ -1,5 +1,7 @@
 package com.example.dawaga;
 
+import static android.content.Intent.getIntent;
+
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
@@ -11,8 +13,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +28,11 @@ public class ArrivalResultActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_arrival_result);
+
+        // 이전 화면으로 돌아가기
+        TextView btnBack = findViewById(R.id.btn_back_arrival_result);
+
+        btnBack.setOnClickListener(v -> finish());
 
         // 이전 화면에서 전달받은 방 코드
         roomCode = getIntent().getStringExtra("ROOM_CODE");
@@ -80,57 +85,60 @@ public class ArrivalResultActivity extends AppCompatActivity {
         listenArrivalResults();
     }
 
+
     private void listenArrivalResults() {
 
-        firebaseManager.listenRoomMembers(roomCode, members -> {
+        // Firebase에 저장된 최종 결과 가져오기
+        firebaseManager.listenFinalResults(
+                roomCode,
+                results -> {
 
-            List<Map<String, Object>> memberList =
-                    new ArrayList<>();
+                    runOnUiThread(() -> {
 
-            // Firestore에서 받은 멤버 데이터를 Map으로 변환
-            for (Object item : members) {
+                        // Adapter에 최종 결과 전달
+                        adapter.updateMembers(results);
 
-                if (item instanceof Map) {
+                        int totalCount = results.size();
+                        int onTimeCount = 0;
+                        int lateCount = 0;
+                        int noShowCount = 0;
 
-                    Map<?, ?> rawData = (Map<?, ?>) item;
-                    Map<String, Object> memberData =
-                            new HashMap<>();
+                        // 결과별 인원 계산
+                        for (Map<String, Object> member : results) {
 
-                    for (Map.Entry<?, ?> entry : rawData.entrySet()) {
+                            String resultStatus =
+                                    String.valueOf(
+                                            member.get("resultStatus")
+                                    );
 
-                        if (entry.getKey() instanceof String) {
-                            memberData.put(
-                                    (String) entry.getKey(),
-                                    entry.getValue()
-                            );
+                            switch (resultStatus) {
+
+                                case "ON_TIME":
+                                    onTimeCount++;
+                                    break;
+
+                                case "LATE":
+                                    lateCount++;
+                                    break;
+
+                                case "NO_SHOW":
+                                    noShowCount++;
+                                    break;
+                            }
                         }
-                    }
 
-                    memberList.add(memberData);
+                        // 결과 요약 표시
+                        tvResultSummary.setText(
+                                "참여자 " + totalCount + "명"
+                                        + " · 정시 도착 " + onTimeCount + "명"
+                                        + " · 지각 " + lateCount + "명"
+                                        + " · 미도착 " + noShowCount + "명"
+                        );
+                    });
                 }
-            }
-
-            // 화면 갱신
-            runOnUiThread(() -> {
-
-                adapter.updateMembers(memberList);
-
-                int totalCount = memberList.size();
-                int arrivedCount = 0;
-
-                for (Map<String, Object> member : memberList) {
-                    if ("ARRIVED".equals(member.get("status"))) {
-                        arrivedCount++;
-                    }
-                }
-
-                tvResultSummary.setText(
-                        "참여자 " + totalCount
-                                + "명 · 도착 완료 " + arrivedCount + "명"
-                );
-            });
-        });
+        );
     }
+
 
     // 메인 화면으로 이동
     private void goHome() {
