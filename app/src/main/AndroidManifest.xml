@@ -25,6 +25,11 @@
 
         <activity
             android:name=".MainActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".FirstRunActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -38,11 +43,36 @@
             android:name=".ArrivalStatusActivity"
             android:exported="true" />
         <activity
+            android:name=".ArrivalResultActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".CreatePromiseActivity"
             android:exported="false" />
         <activity
+            android:name=".CreatePromiseActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".PromiseSetupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".PromiseWaitingActivity"
             android:exported="false" />
+        <activity
+            android:name=".JoinPromiseActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dawaga" android:host="invite" android:pathPrefix="/" />
+            </intent-filter>
+        </activity>
 
         <!-- 위치 공유 화면 (location 패키지) -->
         <activity
@@ -53,6 +83,9 @@
             android:exported="false" />
         <activity
             android:name=".location.LocationErrorActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ConfirmJoinActivity"
             android:exported="false" />
     </application>
 
