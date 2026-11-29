@@ -32,11 +32,18 @@ public class PromiseWaitingActivity extends AppCompatActivity {
     private Button btnConfirmInfo;
     private final List<String> participants = new ArrayList<>();
 
+    // 참여자별 Firebase 사용자 ID
+    private final List<String> participantUserIds = new ArrayList<>();
+
+    // 약속방 방장 ID
+    private String hostId;
+
     private String title;
     private String date;
     private String time;
     private String place;
     private String roomCode;
+    private String roomStatus = "ACTIVE";
 
     private long meetTimeMillis = 0L;
     private double destLat = 37.5926;
@@ -136,6 +143,19 @@ public class PromiseWaitingActivity extends AppCompatActivity {
             @Override
             public void onSuccess(Map<String, Object> roomData) {
                 if (roomData == null) return;
+                // 방장 ID 저장
+                Object hostObj = roomData.get("hostId");
+                if (hostObj != null) {
+                    hostId = String.valueOf(hostObj);
+                }
+                Object statusObj = roomData.get("status");
+
+                if (statusObj != null) {
+                    roomStatus = String.valueOf(statusObj);
+                }
+
+                // 방장 정보를 가져온 뒤 참여자 목록 갱신
+                runOnUiThread(PromiseWaitingActivity.this::renderParticipants);
                 if (roomData.get("meetTime") instanceof Number) {
                     meetTimeMillis = ((Number) roomData.get("meetTime")).longValue();
                 }
@@ -157,42 +177,59 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         });
     }
 
+
     private void openLocationShareWaiting() {
         if (meetTimeMillis > 0L) {
-            LocationShareWaitingActivity.start(this, roomCode, meetTimeMillis, destLat, destLng, place);
+            LocationShareWaitingActivity.start(
+                    this, roomCode, meetTimeMillis, destLat, destLng, place
+            );
             return;
         }
 
         btnConfirmInfo.setEnabled(false);
+
         firebaseManager.joinRoom(roomCode, new DawagaFirebaseManager.OnRoomCallback() {
             @Override
             public void onSuccess(Map<String, Object> roomData) {
                 runOnUiThread(() -> {
                     btnConfirmInfo.setEnabled(true);
+
                     long mTime = (roomData != null && roomData.get("meetTime") instanceof Number)
                             ? ((Number) roomData.get("meetTime")).longValue()
                             : System.currentTimeMillis() + (15 * 60 * 1000L);
-                    double lat = (roomData != null && roomData.get("destLat") instanceof Number)
+
+                    double lat = (roomData != null && roomData.get("destLatitude") instanceof Number)
                             ? ((Number) roomData.get("destLatitude")).doubleValue()
                             : destLat;
-                    double lng = (roomData != null && roomData.get("destLng") instanceof Number)
+
+                    double lng = (roomData != null && roomData.get("destLongitude") instanceof Number)
                             ? ((Number) roomData.get("destLongitude")).doubleValue()
                             : destLng;
+
                     String pName = (roomData != null && roomData.get("place") != null)
                             ? String.valueOf(roomData.get("place")).trim()
                             : place;
+
                     if (pName.isEmpty()) pName = place;
 
                     LocationShareWaitingActivity.start(
-                            PromiseWaitingActivity.this, roomCode, mTime, lat, lng, pName
+                            PromiseWaitingActivity.this,
+                            roomCode,
+                            mTime,
+                            lat,
+                            lng,
+                            pName
                     );
                 });
             }
 
             @Override
             public void onFailure(Exception e) {
+                android.util.Log.e("PromiseWaiting", "약속 정보 조회 실패", e);
+
                 runOnUiThread(() -> {
                     btnConfirmInfo.setEnabled(true);
+
                     Toast.makeText(
                             PromiseWaitingActivity.this,
                             "약속 정보를 불러오지 못했어요. 다시 시도해주세요.",
@@ -203,6 +240,7 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         });
     }
 
+
     private void startListeningMembers() {
         if (roomCode == null || roomCode.isEmpty()) return;
 
@@ -210,13 +248,23 @@ public class PromiseWaitingActivity extends AppCompatActivity {
             if (memberList == null) return;
 
             participants.clear();
+            participantUserIds.clear();
 
             for (Object item : memberList) {
                 if (item instanceof Map) {
-                    Object nickObj = ((Map<?, ?>) item).get("nickname");
+                    Map<?, ?> member = (Map<?, ?>) item;
+
+                    Object nickObj = member.get("nickname");
+                    Object userIdObj = member.get("userId");
 
                     if (nickObj != null) {
                         participants.add(String.valueOf(nickObj));
+
+                        participantUserIds.add(
+                                userIdObj != null
+                                        ? String.valueOf(userIdObj)
+                                        : ""
+                        );
                     }
                 }
             }
@@ -239,29 +287,83 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         layoutParticipantList.removeAllViews();
 
         float density = getResources().getDisplayMetrics().density;
+
         int padH = (int) (20 * density);
         int padV = (int) (16 * density);
         int marginBottom = (int) (10 * density);
 
-        for (String name : participants) {
-            TextView itemView = new TextView(this);
-            itemView.setText(name);
-            itemView.setTextSize(15f);
-            itemView.setTextColor(Color.parseColor("#0F172A"));
+        for (int i = 0; i < participants.size(); i++) {
+
+            String name = participants.get(i);
+
+            String userId = i < participantUserIds.size()
+                    ? participantUserIds.get(i)
+                    : "";
+
+            // 방장인지 확인
+            boolean isHost = hostId != null
+                    && !hostId.isEmpty()
+                    && hostId.equals(userId);
+
+            // 참여자 한 명의 가로 배치
+            LinearLayout itemLayout = new LinearLayout(this);
+            itemLayout.setOrientation(LinearLayout.HORIZONTAL);
+            itemLayout.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            itemLayout.setBackgroundResource(R.drawable.bg_home_card);
+            itemLayout.setPadding(padH, padV, padH, padV);
+
+            // 닉네임
+            TextView nameView = new TextView(this);
+            nameView.setText(name);
+            nameView.setTextSize(15f);
+            nameView.setTextColor(Color.parseColor("#0F172A"));
+
             if (name.contains("나")) {
-                itemView.setTypeface(null, Typeface.BOLD);
+                nameView.setTypeface(null, Typeface.BOLD);
             }
-            itemView.setBackgroundResource(R.drawable.bg_home_card);
-            itemView.setPadding(padH, padV, padH, padV);
 
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            );
+            itemLayout.addView(nameView);
+
+            // 방장인 경우에만 배지 표시
+            if (isHost) {
+                TextView badgeView = new TextView(this);
+
+                badgeView.setText("방장");
+                badgeView.setTextSize(10f);
+                badgeView.setTextColor(Color.parseColor("#3979D6"));
+                badgeView.setTypeface(null, Typeface.BOLD);
+                badgeView.setBackgroundResource(R.drawable.bg_host_badge);
+
+                int badgePadH = (int) (7 * density);
+                int badgePadV = (int) (3 * density);
+
+                badgeView.setPadding(
+                        badgePadH,
+                        badgePadV,
+                        badgePadH,
+                        badgePadV
+                );
+
+                LinearLayout.LayoutParams badgeParams =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                        );
+
+                badgeParams.leftMargin = (int) (6 * density);
+
+                itemLayout.addView(badgeView, badgeParams);
+            }
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                    );
+
             params.bottomMargin = marginBottom;
-            itemView.setLayoutParams(params);
 
-            layoutParticipantList.addView(itemView);
+            layoutParticipantList.addView(itemLayout, params);
         }
     }
 

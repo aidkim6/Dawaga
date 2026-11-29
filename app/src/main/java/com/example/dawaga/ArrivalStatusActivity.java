@@ -17,6 +17,8 @@ import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ImageButton;
+import android.graphics.Color;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -30,6 +32,10 @@ import com.kakao.vectormap.LatLng;
 import com.kakao.vectormap.MapLifeCycleCallback;
 import com.kakao.vectormap.MapView;
 import com.kakao.vectormap.camera.CameraUpdateFactory;
+import com.kakao.vectormap.label.LabelOptions;
+import com.kakao.vectormap.label.LabelStyle;
+import com.kakao.vectormap.label.LabelStyles;
+import com.kakao.vectormap.label.LabelTextBuilder;
 
 import java.util.List;
 import java.util.Map;
@@ -54,6 +60,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     private String myUserId;
     private String myNickname;
     private String placeName;
+    private String hostId;
 
     private double destinationLat;
     private double destinationLng;
@@ -101,6 +108,13 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         mapView = findViewById(R.id.arrival_map_view);
         tvMemberCount = findViewById(R.id.tv_member_count);
         btnCloseRoom = findViewById(R.id.btn_close_room);
+        // 이전 버튼 연결
+        ImageButton btnBack = findViewById(R.id.btn_back_arrival);
+
+        btnBack.setOnClickListener(v -> {
+            finish();
+        });
+
         recyclerView = findViewById(R.id.member_recycler_view);
 
         // 뒤로가기 버튼
@@ -175,11 +189,16 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                             return;
                         }
 
+                        ArrivalStatusActivity.this.hostId = hostId;
+
                         if (myUserId.equals(hostId)) {
                             btnCloseRoom.setVisibility(View.VISIBLE);
                         } else {
                             btnCloseRoom.setVisibility(View.GONE);
                         }
+
+// 방장 ID를 Adapter에 전달
+                        adapter.setHostId(hostId);
                     }
 
                     @Override
@@ -197,6 +216,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                 roomCode,
                 status -> handleRoomStatus(status)
         );
+
     }
 
     // 방 상태에 따른 화면 이동
@@ -370,9 +390,13 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
                     @Override
                     public void onShareEnded() {
+
+                        // 약속 시간 + 30분 경과 시 약속방 자동 종료
+                        firebaseManager.autoCloseRoomAfterExpiration(roomCode);
+
                         Toast.makeText(
                                 ArrivalStatusActivity.this,
-                                "약속 시간이 지나 위치 공유를 마쳤어요.",
+                                "약속 시간이 지나 위치 공유와 약속이 종료되었어요.",
                                 Toast.LENGTH_LONG
                         ).show();
                     }
@@ -432,6 +456,26 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                                         16
                                 )
                         );
+
+                        // 약속 장소 마커 스타일 생성
+                        LabelStyles styles = kakaoMap.getLabelManager()
+                                .addLabelStyles(
+                                        LabelStyles.from(
+                                                LabelStyle.from(R.drawable.ic_destination_pin)
+                                                        .setTextStyles(16, Color.BLACK)
+                                        )
+                                );
+
+// 약속 장소에 마커 표시
+                        LabelOptions options = LabelOptions.from(
+                                        LatLng.from(destinationLat, destinationLng)
+                                ).setStyles(styles)
+                                .setTexts(
+                                        new LabelTextBuilder().setTexts("약속 장소"));
+// 지도에 마커 추가
+                        kakaoMap.getLabelManager()
+                                .getLayer()
+                                .addLabel(options);
                     }
 
                     @Override
