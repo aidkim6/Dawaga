@@ -2,11 +2,13 @@ package com.example.dawaga.location;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -34,6 +36,12 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     public static final String EXTRA_DEST_LAT = "DEST_LAT";
     public static final String EXTRA_DEST_LNG = "DEST_LNG";
     public static final String EXTRA_PLACE_NAME = "PLACE_NAME";
+    /** ArrivalStatusActivity가 읽는 사용자 정보 키 (ConfirmJoinActivity와 같은 이름) */
+    public static final String EXTRA_USER_ID = "user_id";
+    public static final String EXTRA_NICKNAME = "nickname";
+
+    /** 사용자 정보가 저장된 SharedPreferences (FirstRunActivity, ConfirmJoinActivity와 같은 이름) */
+    private static final String PREFS_NAME = "DawagaPrefs";
 
     private static final long TICK_MS = 1000L;
 
@@ -156,15 +164,27 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
             }
             return;
         }
+        // ArrivalStatusActivity는 user_id가 없으면 바로 닫히므로, 저장된 사용자 정보를 함께 넘긴다
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String userId = prefs.getString("userId", null);
+        String nickname = prefs.getString("nickname", "참여자");
+        if (userId == null) {
+            Toast.makeText(this, "닉네임을 먼저 등록해 주세요.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         moving = true;
         handler.removeCallbacks(tick);
-        // ArrivalStatusActivity가 읽는 키와 같은 이름 (ROOM_CODE, DEST_LAT, DEST_LNG, PLACE_NAME)
+        // ArrivalStatusActivity가 읽는 키와 같은 이름
+        // (ROOM_CODE, DEST_LAT, DEST_LNG, PLACE_NAME, MEET_TIME, user_id, nickname)
         Intent intent = new Intent(this, ArrivalStatusActivity.class)
                 .putExtra(EXTRA_ROOM_CODE, roomCode)
                 .putExtra(EXTRA_DEST_LAT, destLat)
                 .putExtra(EXTRA_DEST_LNG, destLng)
                 .putExtra(EXTRA_PLACE_NAME, placeName)
-                .putExtra(EXTRA_MEET_TIME, meetTimeMillis);
+                .putExtra(EXTRA_MEET_TIME, meetTimeMillis)
+                .putExtra(EXTRA_USER_ID, userId)
+                .putExtra(EXTRA_NICKNAME, nickname);
         startActivity(intent);
         finish();
     }

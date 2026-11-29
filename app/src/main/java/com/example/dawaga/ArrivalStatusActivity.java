@@ -1,5 +1,9 @@
 package com.example.dawaga;
 
+import com.example.dawaga.location.LocationErrorActivity;
+import com.example.dawaga.location.LocationPermissionActivity;
+import com.example.dawaga.location.LocationReadiness;
+import com.example.dawaga.location.LocationRules;
 import com.example.dawaga.location.LocationShareSession;
 
 import android.app.AlertDialog;
@@ -52,6 +56,12 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     private boolean isRoomEnded = false;
     private boolean isHandlingRoomEnd = false;
 
+    // 위치 공유 (location 패키지)
+    /** 약속 시각(ms). 0이면 모름 -> 시간으로 자동 중단하지 않음 */
+    private long meetTimeMillis;
+    /** 권한 안내나 오류 화면을 이미 한 번 띄웠는지 (닫은 뒤 계속 다시 뜨지 않게) */
+    private boolean locationFixShown = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -67,6 +77,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
         myUserId = intent.getStringExtra("user_id");
         myNickname = intent.getStringExtra("nickname");
+        meetTimeMillis = intent.getLongExtra("MEET_TIME", 0L);
 
         // 뷰 연결
         mapView = findViewById(R.id.arrival_map_view);
@@ -310,6 +321,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                 myNickname,
                 destinationLat,
                 destinationLng,
+                meetTimeMillis,
                 new LocationShareSession.Listener() {
 
                     @Override
@@ -331,14 +343,38 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
                     @Override
                     public void onPermissionMissing() {
+                        openLocationFixScreen();
+                    }
+
+                    @Override
+                    public void onShareEnded() {
                         Toast.makeText(
                                 ArrivalStatusActivity.this,
-                                "위치 권한을 확인해 주세요.",
-                                Toast.LENGTH_SHORT
+                                "약속 시간이 지나 위치 공유를 마쳤어요.",
+                                Toast.LENGTH_LONG
                         ).show();
                     }
                 }
         );
+    }
+
+    // 권한이 없으면 위치 권한 안내, GPS가 꺼져 있으면 위치 오류 화면. 자동으로는 한 번만 띄운다
+    private void openLocationFixScreen() {
+
+        if (locationFixShown || isRoomEnded || isFinishing()) {
+            return;
+        }
+
+        locationFixShown = true;
+
+        LocationReadiness.State state = LocationReadiness.check(this);
+
+        if (state == LocationReadiness.State.NO_PERMISSION) {
+            startActivity(new Intent(this, LocationPermissionActivity.class));
+        } else if (state == LocationReadiness.State.LOCATION_OFF) {
+            startActivity(new Intent(this, LocationErrorActivity.class));
+        }
+        // 돌아오면 onResume에서 다시 startLocationSharingIfReady()가 불린다
     }
 
     // 지도 시작
@@ -400,8 +436,20 @@ public class ArrivalStatusActivity extends AppCompatActivity {
             return;
         }
 
-        if (shareSession != null) {
+        if (shareSession == null || shareSession.isArrived() || shareSession.isEnded()) {
+            return;
+        }
+
+        // 약속 30분 뒤가 지났으면 권한 확인 없이 종료 처리 (세션이 onShareEnded로 알린다)
+        if (LocationRules.isShareEnded(System.currentTimeMillis(), meetTimeMillis)) {
             shareSession.start();
+            return;
+        }
+
+        if (LocationReadiness.check(this) == LocationReadiness.State.READY) {
+            shareSession.start();
+        } else {
+            openLocationFixScreen();
         }
     }
 
