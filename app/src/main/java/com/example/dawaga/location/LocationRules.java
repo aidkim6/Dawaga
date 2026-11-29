@@ -11,6 +11,7 @@ import java.util.Locale;
  * (androidTest)에서 확인하고, 나머지는 JVM 단위 테스트(test)에서 확인한다.
  *
  * - 공유 시작: 약속 10분 전부터 (기획서 v2 기능 6)
+ * - 공유 종료: 약속 시각 30분 뒤 자동 중단 (팀 확정 전 임시값)
  * - 도착 판정: 약속 장소 반경 50m 이내 (기획서 v2 기능 9)
  * - 추정 시간: 도보 분당 80m(시속 4.8km) 기준 직선거리로 계산 (MemberStatusAdapter와 같은 값)
  */
@@ -18,6 +19,12 @@ public final class LocationRules {
 
     /** 약속 몇 분 전부터 위치를 공유할지 */
     public static final long SHARE_START_BEFORE_MS = 10 * 60 * 1000L;
+
+    /**
+     * 약속 시각 몇 분 뒤에 위치 공유를 자동으로 멈출지.
+     * 지각한 사람이 도착할 시간을 두되, 위치가 필요 이상 오래 공유되지 않게 하는 값 (팀 확정 전 임시값)
+     */
+    public static final long SHARE_END_AFTER_MS = 30 * 60 * 1000L;
 
     /** 이 거리(m) 안으로 들어오면 도착 */
     public static final double ARRIVAL_RADIUS_M = 50.0;
@@ -53,6 +60,24 @@ public final class LocationRules {
     /** 지금이 위치 공유 구간인지 (약속 10분 전부터) */
     public static boolean isShareWindow(long nowMillis, long meetTimeMillis) {
         return nowMillis >= meetTimeMillis - SHARE_START_BEFORE_MS;
+    }
+
+    /** 위치 공유가 자동으로 끝나는 시각(ms) = 약속 시각 + 30분 */
+    public static long shareEndMillis(long meetTimeMillis) {
+        return meetTimeMillis + SHARE_END_AFTER_MS;
+    }
+
+    /** 공유가 끝났는지. 약속 시각을 모르면(0 이하) 끝나지 않은 것으로 본다 */
+    public static boolean isShareEnded(long nowMillis, long meetTimeMillis) {
+        return meetTimeMillis > 0 && nowMillis >= shareEndMillis(meetTimeMillis);
+    }
+
+    /** 공유 종료까지 남은 시간(ms). 약속 시각을 모르면 -1, 이미 끝났으면 0 */
+    public static long remainingUntilShareEnd(long nowMillis, long meetTimeMillis) {
+        if (meetTimeMillis <= 0) {
+            return -1L;
+        }
+        return Math.max(0L, shareEndMillis(meetTimeMillis) - nowMillis);
     }
 
     /** 좌표 오차가 판정에 쓸 만한지. 오차 정보가 없으면(0 이하) 그대로 사용 */

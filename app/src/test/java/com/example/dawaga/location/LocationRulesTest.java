@@ -37,6 +37,30 @@ public class LocationRulesTest {
     }
 
     @Test
+    public void 공유는_약속_30분_뒤에_자동_종료() {
+        long meet = 1_800_000_000_000L;
+        long end = meet + 30 * 60 * 1000L;
+        assertEquals(end, LocationRules.shareEndMillis(meet));
+        assertFalse(LocationRules.isShareEnded(end - 1, meet));
+        assertTrue(LocationRules.isShareEnded(end, meet));
+        assertTrue(LocationRules.isShareEnded(end + 60_000L, meet));
+    }
+
+    @Test
+    public void 약속_시각을_모르면_종료하지_않음() {
+        assertFalse(LocationRules.isShareEnded(1_800_000_000_000L, 0L));
+        assertEquals(-1L, LocationRules.remainingUntilShareEnd(1_800_000_000_000L, 0L));
+    }
+
+    @Test
+    public void 종료까지_남은_시간은_지나면_0() {
+        long meet = 1_800_000_000_000L;
+        long end = meet + 30 * 60 * 1000L;
+        assertEquals(90_000L, LocationRules.remainingUntilShareEnd(end - 90_000L, meet));
+        assertEquals(0L, LocationRules.remainingUntilShareEnd(end + 5_000L, meet));
+    }
+
+    @Test
     public void 오차_100m_넘는_좌표는_버림() {
         assertTrue(LocationRules.isUsableFix(0f));
         assertTrue(LocationRules.isUsableFix(15f));

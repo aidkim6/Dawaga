@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.dawaga.location.LocationErrorActivity;
 import com.example.dawaga.location.LocationPermissionActivity;
 import com.example.dawaga.location.LocationReadiness;
+import com.example.dawaga.location.LocationRules;
 import com.example.dawaga.location.LocationShareSession;
 import com.example.dawaga.location.ShareCountdown;
 
@@ -169,7 +170,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
         shareSession = new LocationShareSession(
                 this, firebaseManager, roomCode, userId, nickname,
-                destinationLat, destinationLng,
+                destinationLat, destinationLng, meetTimeMillis,
                 new LocationShareSession.Listener() {
                     @Override
                     public void onMyProgress(double distanceM, int etaMinutes) {
@@ -189,12 +190,25 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                     public void onPermissionMissing() {
                         openLocationFixScreen();
                     }
+
+                    @Override
+                    public void onShareEnded() {
+                        Toast.makeText(ArrivalStatusActivity.this,
+                                "약속 시간이 지나 위치 공유를 마쳤어요.",
+                                Toast.LENGTH_LONG).show();
+                    }
                 });
     }
 
     // 공유 시간이 됐고 권한·GPS가 준비됐으면 위치 공유 시작
     private void startLocationSharing() {
-        if (shareSession == null || shareSession.isArrived()) {
+        if (shareSession == null || shareSession.isArrived() || shareSession.isEnded()) {
+            return;
+        }
+
+        // 약속 30분 뒤가 지났으면 권한 확인 없이 바로 종료 처리 (세션이 onShareEnded로 알린다)
+        if (LocationRules.isShareEnded(System.currentTimeMillis(), meetTimeMillis)) {
+            shareSession.start();
             return;
         }
 
