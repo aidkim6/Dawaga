@@ -85,6 +85,12 @@
             android:name=".location.LocationErrorActivity"
             android:exported="false" />
         <activity
+            android:name=".location.PromiseEndConfirmActivity"
+            android:exported="false" />
+        <activity
+            android:name=".location.PromiseEndedActivity"
+            android:exported="false" />
+        <activity
             android:name=".ConfirmJoinActivity"
             android:exported="false" />
     </application>

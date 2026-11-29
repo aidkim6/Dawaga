@@ -5,8 +5,9 @@ import com.example.dawaga.location.LocationPermissionActivity;
 import com.example.dawaga.location.LocationReadiness;
 import com.example.dawaga.location.LocationRules;
 import com.example.dawaga.location.LocationShareSession;
+import com.example.dawaga.location.PromiseEndConfirmActivity;
+import com.example.dawaga.location.PromiseEndedActivity;
 
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
@@ -15,6 +16,8 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -61,6 +64,19 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     private long meetTimeMillis;
     /** 권한 안내나 오류 화면을 이미 한 번 띄웠는지 (닫은 뒤 계속 다시 뜨지 않게) */
     private boolean locationFixShown = false;
+
+    /** 이 화면에서 방이 ACTIVE인 것을 한 번이라도 봤는지 (처음부터 종료된 방이면 17번 화면) */
+    private boolean seenActiveRoom = false;
+
+    /** 14 약속 종료 확인 화면에서 "약속 종료하기"를 누르면 마감 요청 */
+    private final ActivityResultLauncher<Intent> endConfirmLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_OK) {
+                            requestCloseRoom();
+                        }
+                    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -183,8 +199,23 @@ public class ArrivalStatusActivity extends AppCompatActivity {
             return;
         }
 
-        if ("CLOSED".equals(status)) {
+        if ("ACTIVE".equals(status)) {
+            seenActiveRoom = true;
+        }
 
+        // 이미 종료된 방에 들어왔으면 결과 대신 17 종료된 약속 화면
+        if ("CLOSED".equals(status) && !seenActiveRoom) {
+
+            isRoomEnded = true;
+
+            stopRoomActivity();
+
+            PromiseEndedActivity.start(this, roomCode);
+            finish();
+
+        } else if ("CLOSED".equals(status)) {
+
+            // 이 화면을 보고 있는 동안 방장이 마감함 -> 도착 결과
             isRoomEnded = true;
 
             stopRoomActivity();
@@ -201,91 +232,75 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
         } else if ("EXPIRED".equals(status)) {
 
+            // 약속 시간이 지나 종료됨 -> 17 종료된 약속 화면
             isRoomEnded = true;
 
             stopRoomActivity();
 
-            new AlertDialog.Builder(this)
-                    .setTitle("약속 종료")
-                    .setMessage("약속 시간이 지나 약속방이 종료되었습니다.")
-                    .setCancelable(false)
-                    .setPositiveButton("확인", (dialog, which) -> {
-
-                        Intent intent = new Intent(
-                                ArrivalStatusActivity.this,
-                                MainActivity.class
-                        );
-
-                        intent.addFlags(
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP |
-                                        Intent.FLAG_ACTIVITY_NEW_TASK
-                        );
-
-                        startActivity(intent);
-                        finish();
-                    })
-                    .show();
+            PromiseEndedActivity.start(this, roomCode);
+            finish();
         }
     }
 
-    // 약속 마감 확인창
+    // 약속 마감 확인 -> 14 약속 종료 확인 화면
     private void showCloseRoomDialog() {
 
         if (isRoomEnded || isFinishing()) {
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("약속 마감")
-                .setMessage(
-                        "약속을 마감하시겠습니까?\n" +
-                                "마감하면 모든 참여자의 도착 결과가 저장됩니다."
-                )
-                .setNegativeButton("취소", null)
-                .setPositiveButton("마감하기", (dialog, which) -> {
+        endConfirmLauncher.launch(
+                new Intent(this, PromiseEndConfirmActivity.class)
+        );
+    }
 
-                    btnCloseRoom.setEnabled(false);
+    // 약속 마감 요청 (14번 화면에서 "약속 종료하기"를 눌렀을 때)
+    private void requestCloseRoom() {
 
-                    firebaseManager.closeRoom(
-                            roomCode,
-                            myUserId,
-                            new DawagaFirebaseManager.OnRoomClosedListener() {
+        if (isRoomEnded || isFinishing()) {
+            return;
+        }
 
-                                @Override
-                                public void onSuccess() {
+        btnCloseRoom.setEnabled(false);
 
-                                    if (isFinishing() || isDestroyed()) {
-                                        return;
-                                    }
+        firebaseManager.closeRoom(
+                roomCode,
+                myUserId,
+                new DawagaFirebaseManager.OnRoomClosedListener() {
 
-                                    Toast.makeText(
-                                            ArrivalStatusActivity.this,
-                                            "약속이 마감되었습니다.",
-                                            Toast.LENGTH_SHORT
-                                    ).show();
-                                }
+                    @Override
+                    public void onSuccess() {
 
-                                @Override
-                                public void onFailure(Exception e) {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
 
-                                    if (isFinishing() || isDestroyed()) {
-                                        return;
-                                    }
+                        Toast.makeText(
+                                ArrivalStatusActivity.this,
+                                "약속이 마감되었습니다.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
 
-                                    btnCloseRoom.setEnabled(true);
+                    @Override
+                    public void onFailure(Exception e) {
 
-                                    Toast.makeText(
-                                            ArrivalStatusActivity.this,
-                                            "약속 마감에 실패했습니다.",
-                                            Toast.LENGTH_SHORT
-                                    ).show();
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
 
-                                    Log.e(TAG, "약속 마감 실패", e);
-                                }
-                            }
-                    );
-                })
-                .show();
+                        btnCloseRoom.setEnabled(true);
+
+                        Toast.makeText(
+                                ArrivalStatusActivity.this,
+                                "약속 마감에 실패했습니다.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+
+                        Log.e(TAG, "약속 마감 실패", e);
+                    }
+                }
+        );
     }
 
     // 참여자 목록 실시간 감지
