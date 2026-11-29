@@ -16,6 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.dawaga.ArrivalStatusActivity;
+import com.example.dawaga.DawagaFirebaseManager;
 import com.example.dawaga.R;
 
 /**
@@ -75,6 +76,8 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     private boolean fixScreenOpen;
     /** 공유 시간에 해결 화면을 자동으로 한 번 띄웠는지 (닫은 뒤 다시 자동으로 띄우지 않음) */
     private boolean autoFixShown;
+    /** 방 상태 감지용 (이미 종료된 약속이면 17 종료된 약속 화면으로) */
+    private DawagaFirebaseManager roomStatusManager;
 
     /** 권한 안내나 오류 화면에서 돌아왔을 때. 해결됐으면 바로 다시 시도한다 */
     private final ActivityResultLauncher<Intent> fixLauncher = registerForActivityResult(
@@ -111,6 +114,19 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
         findViewById(R.id.btn_back_share_waiting).setOnClickListener(v -> finish());
         findViewById(R.id.card_share_status).setOnClickListener(v -> openFixScreenIfNeeded());
 
+        // 약속이 이미 종료됐거나 기다리는 동안 종료되면 17 종료된 약속 화면으로 보낸다
+        if (roomCode != null) {
+            roomStatusManager = new DawagaFirebaseManager();
+            roomStatusManager.listenRoomStatus(roomCode, status -> {
+                if (PromiseEndedActivity.isEndedStatus(status) && !moving && !isFinishing()) {
+                    moving = true;
+                    handler.removeCallbacks(tick);
+                    PromiseEndedActivity.start(this, roomCode);
+                    finish();
+                }
+            });
+        }
+
         // 처음 들어왔을 때 권한이 없으면 미리 받아 둔다 (공유 시간에 막히지 않도록)
         if (savedInstanceState == null
                 && LocationReadiness.check(this) == LocationReadiness.State.NO_PERMISSION) {
@@ -129,6 +145,14 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(tick);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (roomStatusManager != null) {
+            roomStatusManager.stopListening();
+        }
     }
 
     private void onTick() {
