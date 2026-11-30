@@ -8,6 +8,11 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -73,12 +78,26 @@ public class ArrivalResultActivity extends AppCompatActivity {
         Button btnEndMeeting = findViewById(R.id.btn_end_meeting);
 
         btnEndMeeting.setOnClickListener(v -> {
-            new AlertDialog.Builder(this)
+
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle("약속 종료")
                     .setMessage("약속을 종료하고 홈으로 돌아갈까요?")
                     .setNegativeButton("취소", null)
-                    .setPositiveButton("확인", (dialog, which) -> goHome())
-                    .show();
+                    .setPositiveButton("확인", (d, which) -> goHome())
+                    .create();
+
+            dialog.setOnShowListener(d -> {
+
+                // 취소 버튼 글자색
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                        .setTextColor(Color.parseColor("#555555"));
+
+                // 확인 버튼 글자색
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setTextColor(getColor(R.color.promise_picker_accent));
+            });
+
+            dialog.show();
         });
 
         // Firestore에서 실시간 도착 정보 받기
