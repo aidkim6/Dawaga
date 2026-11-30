@@ -84,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout cardEmptyPromise;
     private LinearLayout layoutActivePromiseList;
     private boolean showingAllPromises;
+    private boolean showingPastPromises = false;
     private int homeScrollY;
     private final OnBackPressedCallback closeAllPromises = new OnBackPressedCallback(false) {
         @Override
@@ -238,6 +239,18 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btn_more_promises).setOnClickListener(v -> showAllPromises(true));
         findViewById(R.id.btn_all_promises_back).setOnClickListener(v -> showAllPromises(false));
 
+        // 지난 약속 보기 클릭
+        findViewById(R.id.tv_past_promises).setOnClickListener(v -> {
+            showingPastPromises = true;
+            showingAllPromises = true;
+
+            updatePromisePage(true);
+            loadSavedPromises();
+
+            ScrollView scroll = findViewById(R.id.scroll_home);
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
+
         if (cardEmptyPromise != null && layoutActivePromiseList != null) {
             if (layoutActivePromiseList.getChildCount() == 0) {
                 cardEmptyPromise.setVisibility(View.VISIBLE);
@@ -264,18 +277,40 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAllPromises(boolean all) {
         ScrollView scroll = findViewById(R.id.scroll_home);
-        if (all) homeScrollY = scroll.getScrollY();
+
+        if (all) {
+            homeScrollY = scroll.getScrollY();
+        }
+
+        showingPastPromises = false;
+
         updatePromisePage(all);
+        loadSavedPromises();
+
         scroll.post(() -> scroll.scrollTo(0, all ? 0 : homeScrollY));
     }
 
     private void updatePromisePage(boolean all) {
         showingAllPromises = all;
         closeAllPromises.setEnabled(all);
+
         for (int id : HOME_HEADER_VIEWS) {
-            findViewById(id).setVisibility(all ? View.GONE : View.VISIBLE);
+            findViewById(id).setVisibility(
+                    all ? View.GONE : View.VISIBLE
+            );
         }
-        findViewById(R.id.layout_all_promises_header).setVisibility(all ? View.VISIBLE : View.GONE);
+
+        findViewById(R.id.layout_all_promises_header)
+                .setVisibility(all ? View.VISIBLE : View.GONE);
+
+        TextView title = findViewById(R.id.tv_all_promises_title);
+
+        if (title != null) {
+            title.setText(
+                    showingPastPromises ? "지난 약속" : "참여 중인 약속"
+            );
+        }
+
         updatePromiseListVisibility();
     }
 
@@ -784,15 +819,48 @@ public class MainActivity extends AppCompatActivity {
                     nextBadgeUpdate = Math.min(nextBadgeUpdate, meetTime);
                 }
             }
-            cards.sort(Comparator.comparingInt((PromiseCard card) -> endedCards.contains(card) ? 1 : 0)
-                    .thenComparing(Comparator.comparingLong(
-                            card -> meetingTimes.getOrDefault(card, Long.MAX_VALUE)
-                    ).reversed()));
+            // 진행 중인 약속과 지난 약속 분리
+            List<PromiseCard> activeCards = new ArrayList<>();
+            List<PromiseCard> pastCards = new ArrayList<>();
+
+            for (PromiseCard card : cards) {
+                if (endedCards.contains(card)) {
+                    pastCards.add(card);
+                } else {
+                    activeCards.add(card);
+                }
+            }
+
+// 약속 시간순 정렬
+            Comparator<PromiseCard> order = Comparator.comparingLong(
+                    (PromiseCard card) -> meetingTimes.getOrDefault(card, Long.MAX_VALUE)
+            ).reversed();
+
+            activeCards.sort(order);
+            pastCards.sort(order);
+
+// 현재 화면에 맞는 목록 선택
+            List<PromiseCard> displayCards =
+                    showingPastPromises ? pastCards : activeCards;
+
+// 화면 갱신
             layoutActivePromiseList.removeAllViews();
-            for (PromiseCard card : cards) layoutActivePromiseList.addView(card.view());
+
+            for (PromiseCard card : displayCards) {
+                layoutActivePromiseList.addView(card.view());
+            }
+
             updatePromiseListVisibility();
-            layoutActivePromiseList.postDelayed(refreshPromiseBadges,
-                    Math.max(1L, nextBadgeUpdate - System.currentTimeMillis()));
+
+// 진행 중인 약속 화면에서만 타이머 갱신
+            layoutActivePromiseList.removeCallbacks(refreshPromiseBadges);
+
+            if (!showingPastPromises) {
+                layoutActivePromiseList.postDelayed(
+                        refreshPromiseBadges,
+                        Math.max(1L, nextBadgeUpdate - System.currentTimeMillis())
+                );
+            }
         });
     }
 
