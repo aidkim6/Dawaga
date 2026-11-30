@@ -5,7 +5,16 @@
         <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
     </style>
 
-    <style name="Theme.Dawaga" parent="Base.Theme.Dawaga" />
+    <style name="Theme.Dawaga" parent="Base.Theme.Dawaga">
+        <item name="android:statusBarColor">@color/bg_system_bars</item>
+        <item name="android:navigationBarColor">@color/bg_system_bars</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.Dawaga.Launch" parent="Theme.Dawaga">
+        <item name="android:windowBackground">@drawable/bg_launch_screen</item>
+    </style>
 
     <style name="Widget.Dawaga.DateWheelLabel" parent="">
         <item name="android:layout_width">match_parent</item>

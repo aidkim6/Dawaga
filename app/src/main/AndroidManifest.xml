@@ -31,6 +31,7 @@
         <activity
             android:name=".FirstRunActivity"
             android:exported="true"
+            android:theme="@style/Theme.Dawaga.Launch"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -46,9 +47,6 @@
             android:name=".ArrivalResultActivity"
             android:exported="false" />
 
-        <activity
-            android:name=".CreatePromiseActivity"
-            android:exported="false" />
         <activity
             android:name=".CreatePromiseActivity"
             android:exported="false" />

@@ -72,6 +72,7 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     private String placeName;
     private long openedAtMillis;
     private boolean moving;
+    private boolean resumed;
     /** 권한 안내나 오류 화면이 떠 있는 중 (겹쳐 띄우지 않기 위함) */
     private boolean fixScreenOpen;
     /** 공유 시간에 해결 화면을 자동으로 한 번 띄웠는지 (닫은 뒤 다시 자동으로 띄우지 않음) */
@@ -117,13 +118,30 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
         // 약속이 이미 종료됐거나 기다리는 동안 종료되면 17 종료된 약속 화면으로 보낸다
         if (roomCode != null) {
             roomStatusManager = new DawagaFirebaseManager();
-            roomStatusManager.listenRoomStatus(roomCode, status -> {
+            roomStatusManager.listenRoomDetails(roomCode, room -> {
+                String status = room.getString("status");
                 if (PromiseEndedActivity.isEndedStatus(status) && !moving && !isFinishing()) {
                     moving = true;
                     handler.removeCallbacks(tick);
                     PromiseEndedActivity.start(this, roomCode);
                     finish();
+                    return;
                 }
+                if (moving || isFinishing()) return;
+                Long updatedMeeting = room.getLong("meetTime");
+                if (updatedMeeting != null && updatedMeeting > 0 && updatedMeeting != meetTimeMillis) {
+                    meetTimeMillis = updatedMeeting;
+                    openedAtMillis = System.currentTimeMillis();
+                }
+                Double updatedLatitude = room.getDouble("destLatitude");
+                Double updatedLongitude = room.getDouble("destLongitude");
+                if (updatedLatitude != null && updatedLongitude != null) {
+                    destLat = updatedLatitude;
+                    destLng = updatedLongitude;
+                }
+                String updatedPlace = room.getString("place");
+                if (updatedPlace != null && !updatedPlace.trim().isEmpty()) placeName = updatedPlace;
+                if (resumed) onTick();
             });
         }
 
@@ -137,6 +155,7 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         updateStatusCard();
         onTick();
     }
@@ -144,6 +163,7 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         handler.removeCallbacks(tick);
     }
 

@@ -4,18 +4,18 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_screen"
+    android:background="@color/bg_system_bars"
     tools:context=".JoinPromiseActivity">
 
     <!-- 하단 고정 버튼: 참여 확인 / 다시 입력하기 -->
     <Button
         android:id="@+id/btn_confirm_promise"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="56dp"
         android:layout_alignParentBottom="true"
         android:layout_marginHorizontal="20dp"
         android:layout_marginBottom="24dp"
-        android:background="@drawable/bg_primary_button"
+        android:background="@drawable/bg_setup_button"
         android:stateListAnimator="@null"
         android:text="참여 확인"
         android:textAllCaps="false"

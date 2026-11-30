@@ -81,6 +81,7 @@ public class PromiseSetupActivity extends AppCompatActivity {
     private Button confirm;
     private Place selected;
     private String roomCode;
+    private String editingRoomCode;
     private String searchText = "";
     private int searchVersion;
     private final ExecutorService geocoding = Executors.newSingleThreadExecutor();
@@ -89,6 +90,7 @@ public class PromiseSetupActivity extends AppCompatActivity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         state = new ViewModelProvider(this).get(SetupState.class);
+        editingRoomCode = getIntent().getStringExtra(CreatePromiseActivity.EXTRA_EDIT_ROOM);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -102,11 +104,20 @@ public class PromiseSetupActivity extends AppCompatActivity {
                 selected = new Place(saved.getString("place"), saved.getString("address"),
                         saved.getDouble("latitude"), saved.getDouble("longitude"));
             }
+        } else if (editingRoomCode != null && getIntent().hasExtra("dest_lat")
+                && getIntent().hasExtra("dest_lng")) {
+            selected = new Place(getIntent().getStringExtra("promise_place"), "",
+                    getIntent().getDoubleExtra("dest_lat", 0), getIntent().getDoubleExtra("dest_lng", 0));
         }
         if (roomCode == null) showPlaceSelection();
         else showInvite();
 
         state.roomCode.observe(this, code -> {
+            if (editingRoomCode != null) {
+                setResult(RESULT_OK, new Intent());
+                finish();
+                return;
+            }
             if (!code.equals(roomCode)) {
                 roomCode = code;
                 showInvite();
@@ -116,12 +127,17 @@ public class PromiseSetupActivity extends AppCompatActivity {
             if (roomCode == null) {
                 query.setEnabled(!saving);
                 confirm.setEnabled(!saving && selected != null);
-                confirm.setText(saving ? "약속 만드는 중…" : "이 장소로 정하기");
+                confirm.setText(saving
+                        ? (editingRoomCode == null ? "약속 만드는 중…" : "저장 중…")
+                        : (editingRoomCode == null ? "이 장소로 정하기" : "약속 수정 저장"));
             }
         });
         state.failed.observe(this, failed -> {
             if (failed) {
-                Toast.makeText(this, "약속을 만들지 못했어요. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, editingRoomCode == null
+                        ? "약속을 만들지 못했어요. 다시 시도해 주세요."
+                        : "수정하지 못했어요. 위치 공유 시작 전의 약속만 수정할 수 있어요.",
+                        Toast.LENGTH_SHORT).show();
                 state.failed.setValue(false);
             }
         });
@@ -161,7 +177,8 @@ public class PromiseSetupActivity extends AppCompatActivity {
         screen.add(screen.content, results, -2, 24);
         if (selected != null) renderPlaces(Collections.singletonList(selected));
 
-        confirm = screen.button("이 장소로 정하기", SetupScreen.BLUE, this::createPromise);
+        confirm = screen.button(editingRoomCode == null ? "이 장소로 정하기" : "약속 수정 저장",
+                SetupScreen.BLUE, this::savePromise);
         confirm.setEnabled(selected != null && !Boolean.TRUE.equals(state.saving.getValue()));
         screen.add(screen.footer, confirm, 56, 0);
     }
@@ -287,7 +304,7 @@ public class PromiseSetupActivity extends AppCompatActivity {
     }
 
 
-    private void createPromise() {
+    private void savePromise() {
         if (selected == null || Boolean.TRUE.equals(state.saving.getValue())) {
             return;
         }
@@ -318,11 +335,33 @@ public class PromiseSetupActivity extends AppCompatActivity {
             return;
         }
 
-        new DawagaFirebaseManager().createRoom(
+        DawagaFirebaseManager firebase = new DawagaFirebaseManager();
+        long meetTime = getIntent().getLongExtra("meet_time", 0);
+        if (editingRoomCode != null) {
+            firebase.updateRoomDetails(editingRoomCode, hostId, title, date, time, placeName,
+                    selected.latitude(), selected.longitude(), meetTime, new DawagaFirebaseManager.OnRoomCallback() {
+                        @Override
+                        public void onSuccess(Map<String, Object> roomData) {
+                            saveCreatedPromiseToPrefs(editingRoomCode, title, date, time, placeName);
+                            state.roomCode.setValue(editingRoomCode);
+                            state.saving.setValue(false);
+                        }
+
+                        @Override
+                        public void onFailure(Exception error) {
+                            state.saving.setValue(false);
+                            state.failed.setValue(true);
+                        }
+                    });
+            return;
+        }
+
+        firebase.createRoom(
                 title,
+                placeName,
                 selected.latitude(),
                 selected.longitude(),
-                getIntent().getLongExtra("meet_time", 0),
+                meetTime,
                 hostId,
                 new DawagaFirebaseManager.OnRoomCallback() {
 
@@ -507,6 +546,8 @@ public class PromiseSetupActivity extends AppCompatActivity {
     private void finishWithResult(boolean openWaiting) {
         setResult(RESULT_OK, new Intent().putExtras(getIntent())
                 .putExtra("promise_place", selected.name())
+                .putExtra("dest_lat", selected.latitude())
+                .putExtra("dest_lng", selected.longitude())
                 .putExtra("room_code", roomCode)
                 .putExtra("open_waiting", openWaiting));
         finish();

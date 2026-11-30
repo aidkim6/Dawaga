@@ -8,9 +8,14 @@ import com.example.dawaga.location.LocationRules;
 import com.example.dawaga.location.LocationShareSession;
 import com.example.dawaga.location.PromiseEndConfirmActivity;
 import com.example.dawaga.location.PromiseEndedActivity;
+import com.example.dawaga.location.ShareCountdown;
 
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
@@ -49,6 +54,11 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
     private TextView tvMemberCount;
     private Button btnCloseRoom;
+    private final Runnable updateCloseRoomCountdown = this::renderCloseRoomButton;
+    private boolean arrivalResumed;
+    private boolean roomActive;
+    private boolean closingRoom;
+    private boolean closeRoomCountdownStyle;
 
     private RecyclerView recyclerView;
     private MemberStatusAdapter adapter;
@@ -117,12 +127,6 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
         recyclerView = findViewById(R.id.member_recycler_view);
 
-        // 뒤로가기 버튼
-        ImageButton btnBack = findViewById(R.id.btn_back);
-        btnBack.setOnClickListener(v -> {
-            finish();
-        });
-
         // Firebase 초기화
         firebaseManager = new DawagaFirebaseManager();
 
@@ -154,9 +158,6 @@ public class ArrivalStatusActivity extends AppCompatActivity {
             return;
         }
 
-        // 방장 확인
-        checkRoomHost();
-
         // 방 상태 실시간 감지
         listenRoomStatus();
 
@@ -175,48 +176,70 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         createLocationSession();
     }
 
-    // 방장 확인
-    private void checkRoomHost() {
-
-        firebaseManager.getRoomHostId(
-                roomCode,
-                new DawagaFirebaseManager.OnRoomHostListener() {
-
-                    @Override
-                    public void onSuccess(String hostId) {
-
-                        if (isRoomEnded || isFinishing()) {
-                            return;
-                        }
-
-                        ArrivalStatusActivity.this.hostId = hostId;
-
-                        if (myUserId.equals(hostId)) {
-                            btnCloseRoom.setVisibility(View.VISIBLE);
-                        } else {
-                            btnCloseRoom.setVisibility(View.GONE);
-                        }
-
-// 방장 ID를 Adapter에 전달
-                        adapter.setHostId(hostId);
-                    }
-
-                    @Override
-                    public void onFailure(Exception e) {
-                        Log.e(TAG, "방장 확인 실패", e);
-                    }
-                }
-        );
-    }
-
     // 방 상태 실시간 감지
     private void listenRoomStatus() {
+        firebaseManager.listenRoomDetails(roomCode, room -> {
+            if (isFinishing() || isDestroyed() || isRoomEnded) return;
+            hostId = room.getString("hostId");
+            if (hostId != null) adapter.setHostId(hostId);
+            Long scheduledTime = room.getLong("meetTime");
+            if (scheduledTime != null && scheduledTime > 0) meetTimeMillis = scheduledTime;
+            String status = room.getString("status");
+            roomActive = "ACTIVE".equals(status);
+            renderCloseRoomButton();
+            handleRoomStatus(status);
+        });
+    }
 
-        firebaseManager.listenRoomStatus(
-                roomCode,
-                status -> handleRoomStatus(status)
-        );
+    private boolean isHostOfActiveRoom() {
+        return roomActive && !isRoomEnded && myUserId != null && myUserId.equals(hostId);
+    }
 
+    private boolean canCloseRoomNow() {
+        return isHostOfActiveRoom() && !isFinishing() && !closingRoom
+                && System.currentTimeMillis() >= meetTimeMillis;
+    }
+
+    private void renderCloseRoomButton() {
+        btnCloseRoom.removeCallbacks(updateCloseRoomCountdown);
+        long now = System.currentTimeMillis();
+        if (!isHostOfActiveRoom() || isFinishing()) {
+            btnCloseRoom.setEnabled(false);
+            btnCloseRoom.setVisibility(View.GONE);
+            return;
+        }
+        if (meetTimeMillis > 0 && !LocationRules.isShareWindow(now, meetTimeMillis)) {
+            btnCloseRoom.setEnabled(false);
+            btnCloseRoom.setVisibility(View.GONE);
+            if (arrivalResumed) {
+                btnCloseRoom.postDelayed(updateCloseRoomCountdown, ShareCountdown.remainingMillis(now, meetTimeMillis));
+            }
+            return;
+        }
+
+        long remaining = meetTimeMillis - now;
+        boolean countingDown = remaining > 0;
+        if (countingDown != closeRoomCountdownStyle) {
+            closeRoomCountdownStyle = countingDown;
+            btnCloseRoom.setBackgroundResource(countingDown
+                    ? R.drawable.bg_close_room_countdown : R.drawable.bg_close_room_action);
+            btnCloseRoom.setTextColor(getColor(countingDown ? R.color.close_room_countdown_text : R.color.white));
+            btnCloseRoom.setTypeface(btnCloseRoom.getTypeface(), countingDown ? Typeface.NORMAL : Typeface.BOLD);
+        }
+        if (countingDown) {
+            String label = "약속 시작까지 ";
+            SpannableString countdown = new SpannableString(label + ShareCountdown.format(remaining));
+            countdown.setSpan(new StyleSpan(Typeface.BOLD), label.length(), countdown.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            btnCloseRoom.setText(countdown);
+        } else {
+            btnCloseRoom.setText(closingRoom ? "마감 중…" : "약속 마감");
+        }
+        btnCloseRoom.setEnabled(!countingDown && !closingRoom);
+        btnCloseRoom.setVisibility(View.VISIBLE);
+        if (countingDown && arrivalResumed) {
+            btnCloseRoom.postDelayed(updateCloseRoomCountdown, (remaining - 1) % 1000 + 1);
+        }
     }
 
     // 방 상태에 따른 화면 이동
@@ -272,7 +295,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     // 약속 마감 확인 -> 14 약속 종료 확인 화면
     private void showCloseRoomDialog() {
 
-        if (isRoomEnded || isFinishing()) {
+        if (!canCloseRoomNow()) {
             return;
         }
 
@@ -284,11 +307,12 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     // 약속 마감 요청 (14번 화면에서 "약속 종료하기"를 눌렀을 때)
     private void requestCloseRoom() {
 
-        if (isRoomEnded || isFinishing()) {
+        if (!canCloseRoomNow()) {
             return;
         }
 
-        btnCloseRoom.setEnabled(false);
+        closingRoom = true;
+        renderCloseRoomButton();
 
         firebaseManager.closeRoom(
                 roomCode,
@@ -316,7 +340,8 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                             return;
                         }
 
-                        btnCloseRoom.setEnabled(true);
+                        closingRoom = false;
+                        renderCloseRoomButton();
 
                         Toast.makeText(
                                 ArrivalStatusActivity.this,
@@ -530,6 +555,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         }
 
         if (btnCloseRoom != null) {
+            btnCloseRoom.removeCallbacks(updateCloseRoomCountdown);
             btnCloseRoom.setEnabled(false);
             btnCloseRoom.setVisibility(View.GONE);
         }
@@ -538,6 +564,8 @@ public class ArrivalStatusActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        arrivalResumed = true;
+        renderCloseRoomButton();
 
         if (mapView != null) {
             mapView.resume();
@@ -550,6 +578,8 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        arrivalResumed = false;
+        btnCloseRoom.removeCallbacks(updateCloseRoomCountdown);
         super.onPause();
 
         if (shareSession != null) {

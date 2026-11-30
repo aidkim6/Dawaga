@@ -10,7 +10,11 @@
     <color name="text_primary">#0F172A</color>
     <color name="text_secondary">#64748B</color>
     <color name="bg_screen">#F8FAFC</color>
+    <color name="bg_system_bars">#F3F6FB</color>
     <color name="border_light">#E2E8F0</color>
     <color name="promise_picker_accent">#245DC9</color>
     <color name="promise_picker_surface">#FFFFFF</color>
+    <color name="close_room_countdown_background">#FEE2E2</color>
+    <color name="close_room_countdown_text">#991B1B</color>
+    <color name="close_room_action">#DC2626</color>
 </resources>

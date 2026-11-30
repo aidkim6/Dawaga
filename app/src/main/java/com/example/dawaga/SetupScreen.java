@@ -34,10 +34,6 @@ final class SetupScreen {
         root.setBackgroundColor(BACKGROUND);
         root.setFocusableInTouchMode(true);
         root.setPadding(dp(20), dp(12), dp(20), dp(16));
-        activity.getWindow().setStatusBarColor(BACKGROUND);
-        activity.getWindow().setNavigationBarColor(BACKGROUND);
-        activity.getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         activity.setContentView(root);
 
         ScrollView scroll = new ScrollView(activity);
