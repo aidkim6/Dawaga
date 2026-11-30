@@ -1,4 +1,3 @@
-
 package com.example.dawaga;
 
 import com.example.dawaga.location.LocationErrorActivity;
@@ -17,7 +16,6 @@ import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.ImageButton;
 import android.graphics.Color;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -116,12 +114,6 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         });
 
         recyclerView = findViewById(R.id.member_recycler_view);
-
-        // 뒤로가기 버튼
-        ImageButton btnBack = findViewById(R.id.btn_back);
-        btnBack.setOnClickListener(v -> {
-            finish();
-        });
 
         // Firebase 초기화
         firebaseManager = new DawagaFirebaseManager();
