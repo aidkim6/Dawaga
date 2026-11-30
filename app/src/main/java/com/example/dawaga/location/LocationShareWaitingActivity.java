@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateFormat;
+import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -18,6 +20,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.example.dawaga.ArrivalStatusActivity;
 import com.example.dawaga.DawagaFirebaseManager;
 import com.example.dawaga.R;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * 위치 공유 시작 대기 (피그마 B · 11).
@@ -61,6 +68,10 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     private final Runnable tick = this::onTick;
 
     private TextView tvCountdown;
+    private TextView tvCountdownLabel;
+    private View shareSchedule;
+    private TextView tvShareScheduleTime;
+    private TextView tvShareDayBadge;
     private ProgressBar progressBar;
     private TextView tvStatusBadge;
     private TextView tvStatusDesc;
@@ -108,6 +119,10 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
         openedAtMillis = System.currentTimeMillis();
 
         tvCountdown = findViewById(R.id.tv_share_countdown);
+        tvCountdownLabel = findViewById(R.id.tv_share_countdown_label);
+        shareSchedule = findViewById(R.id.layout_share_schedule);
+        tvShareScheduleTime = findViewById(R.id.tv_share_schedule_time);
+        tvShareDayBadge = findViewById(R.id.tv_share_day_badge);
         progressBar = findViewById(R.id.progress_share_countdown);
         tvStatusBadge = findViewById(R.id.tv_share_status_badge);
         tvStatusDesc = findViewById(R.id.tv_share_status_desc);
@@ -176,8 +191,34 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
     }
 
     private void onTick() {
+        handler.removeCallbacks(tick);
         long now = System.currentTimeMillis();
         long remaining = ShareCountdown.remainingMillis(now, meetTimeMillis);
+        boolean showSchedule = remaining >= ShareCountdown.DAY_MILLIS;
+        shareSchedule.setVisibility(showSchedule ? View.VISIBLE : View.GONE);
+        tvCountdown.setVisibility(showSchedule ? View.GONE : View.VISIBLE);
+        progressBar.setVisibility(showSchedule ? View.GONE : View.VISIBLE);
+        tvCountdownLabel.setText(showSchedule ? "위치 공유 시작" : "위치 공유 시작까지");
+        if (showSchedule) {
+            long startMillis = ShareCountdown.shareStartMillis(meetTimeMillis);
+            Date start = new Date(startMillis);
+            String date = new SimpleDateFormat("M월 d일", Locale.KOREA).format(start);
+            String time = DateFormat.getTimeFormat(this).format(start);
+            tvShareScheduleTime.setText(date + " " + time);
+            tvShareDayBadge.setText(ShareCountdown.formatDayBadge(now, startMillis));
+
+            Calendar midnight = Calendar.getInstance();
+            midnight.setTimeInMillis(now);
+            midnight.add(Calendar.DAY_OF_YEAR, 1);
+            midnight.set(Calendar.HOUR_OF_DAY, 0);
+            midnight.set(Calendar.MINUTE, 0);
+            midnight.set(Calendar.SECOND, 0);
+            midnight.set(Calendar.MILLISECOND, 0);
+            long untilCountdown = remaining - ShareCountdown.DAY_MILLIS + 1;
+            handler.postDelayed(tick, Math.min(untilCountdown, midnight.getTimeInMillis() - now));
+            return;
+        }
+
         tvCountdown.setText(ShareCountdown.format(remaining));
         progressBar.setProgress(Math.round(
                 ShareCountdown.progress(now, openedAtMillis, meetTimeMillis) * progressBar.getMax()));
@@ -186,7 +227,6 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
             moveToArrivalStatus();
             return;
         }
-        handler.removeCallbacks(tick);
         handler.postDelayed(tick, TICK_MS);
     }
 

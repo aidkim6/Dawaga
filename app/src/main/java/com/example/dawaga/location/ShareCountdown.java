@@ -1,13 +1,24 @@
 package com.example.dawaga.location;
 
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * 위치 공유 시작(약속 10분 전)까지 남은 시간 계산. 안드로이드 API를 쓰지 않아 JVM 단위 테스트 가능.
  */
 public final class ShareCountdown {
 
+    static final long DAY_MILLIS = 24 * 60 * 60 * 1000L;
+
     private ShareCountdown() {
+    }
+
+    public static String formatDayBadge(long nowMillis, long targetMillis) {
+        TimeZone zone = TimeZone.getDefault();
+        long today = Math.floorDiv(nowMillis + zone.getOffset(nowMillis), DAY_MILLIS);
+        long targetDay = Math.floorDiv(targetMillis + zone.getOffset(targetMillis), DAY_MILLIS);
+        long days = targetDay - today;
+        return days <= 0 ? "D-Day" : "D-" + days;
     }
 
     /** 위치 공유가 시작되는 시각(ms) = 약속 시각 - 10분 */
