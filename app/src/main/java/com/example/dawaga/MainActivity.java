@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.CountDownTimer;
+import android.text.format.DateFormat;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -13,14 +15,21 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.constraintlayout.widget.ConstraintLayout;
 
+import com.example.dawaga.location.LocationRules;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.kakao.vectormap.KakaoMap;
 import com.kakao.vectormap.KakaoMapReadyCallback;
@@ -38,8 +47,17 @@ import com.kakao.vectormap.label.LabelTextBuilder;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -49,6 +67,10 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "SoyeonAccountTimer";
     private static final long TEN_MINUTES_MILLIS = 10 * 60 * 1000L;
+    private static final int HOME_PROMISE_LIMIT = 3;
+    private static final int[] HOME_HEADER_VIEWS = {R.id.home_wordmark, R.id.tv_home_subtitle,
+            R.id.card_hero_nickname, R.id.card_create_promise, R.id.card_join_by_code,
+            R.id.tv_active_promises_header, R.id.tv_past_promises};
 
     private SharedPreferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener photoListener = (preferences, key) -> {
@@ -61,6 +83,17 @@ public class MainActivity extends AppCompatActivity {
 
     private LinearLayout cardEmptyPromise;
     private LinearLayout layoutActivePromiseList;
+    private boolean showingAllPromises;
+    private int homeScrollY;
+    private final OnBackPressedCallback closeAllPromises = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            showAllPromises(false);
+        }
+    };
+    private int promiseLoadVersion;
+    private final Runnable refreshPromiseBadges = this::loadSavedPromises;
+    private record PromiseCard(LinearLayout view, TextView title, TextView details, TextView badge, String place) {}
 
     private final ActivityResultLauncher<Intent> createPromiseLauncher =
             registerForActivityResult(
@@ -75,7 +108,7 @@ public class MainActivity extends AppCompatActivity {
                             String roomCode = data.getStringExtra("room_code");
 
                             savePromiseToPrefs(roomCode, title, date, time, place);
-                            addActivePromiseCard(title, date, time, place, roomCode);
+                            loadSavedPromises();
                             if (data.getBooleanExtra("open_waiting", false)) {
                                 openPromiseWaiting(data);
                             }
@@ -96,7 +129,7 @@ public class MainActivity extends AppCompatActivity {
                             String roomCode = data.getStringExtra("room_code");
 
                             savePromiseToPrefs(roomCode, title, date, time, place);
-                            addActivePromiseCard(title, date, time, place, roomCode);
+                            loadSavedPromises();
                             if (data.getBooleanExtra("open_waiting", false)) {
                                 openPromiseWaiting(data);
                             }
@@ -189,6 +222,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         initHomePromiseFlow();
+        getOnBackPressedDispatcher().addCallback(this, closeAllPromises);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("show_all_promises")) {
+            homeScrollY = savedInstanceState.getInt("home_scroll_y");
+            updatePromisePage(true);
+        }
         initSoyeonAccountAndTimer();
     }
 
@@ -197,6 +235,8 @@ public class MainActivity extends AppCompatActivity {
                 v -> startActivity(new Intent(this, ProfileActivity.class)));
         cardEmptyPromise = findViewById(R.id.card_empty_promise);
         layoutActivePromiseList = findViewById(R.id.layout_active_promise_list);
+        findViewById(R.id.btn_more_promises).setOnClickListener(v -> showAllPromises(true));
+        findViewById(R.id.btn_all_promises_back).setOnClickListener(v -> showAllPromises(false));
 
         if (cardEmptyPromise != null && layoutActivePromiseList != null) {
             if (layoutActivePromiseList.getChildCount() == 0) {
@@ -222,26 +262,55 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void showAllPromises(boolean all) {
+        ScrollView scroll = findViewById(R.id.scroll_home);
+        if (all) homeScrollY = scroll.getScrollY();
+        updatePromisePage(all);
+        scroll.post(() -> scroll.scrollTo(0, all ? 0 : homeScrollY));
+    }
+
+    private void updatePromisePage(boolean all) {
+        showingAllPromises = all;
+        closeAllPromises.setEnabled(all);
+        for (int id : HOME_HEADER_VIEWS) {
+            findViewById(id).setVisibility(all ? View.GONE : View.VISIBLE);
+        }
+        findViewById(R.id.layout_all_promises_header).setVisibility(all ? View.VISIBLE : View.GONE);
+        updatePromiseListVisibility();
+    }
+
+    private void updatePromiseListVisibility() {
+        int count = layoutActivePromiseList.getChildCount();
+        cardEmptyPromise.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+        layoutActivePromiseList.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
+        findViewById(R.id.btn_more_promises).setVisibility(
+                !showingAllPromises && count > HOME_PROMISE_LIMIT ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < count; i++) {
+            layoutActivePromiseList.getChildAt(i).setVisibility(
+                    showingAllPromises || i < HOME_PROMISE_LIMIT ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle state) {
+        state.putBoolean("show_all_promises", showingAllPromises);
+        state.putInt("home_scroll_y", homeScrollY);
+        super.onSaveInstanceState(state);
+    }
+
     private void openPromiseWaiting(Intent data) {
         startActivity(new Intent(this, PromiseWaitingActivity.class).putExtras(data));
     }
 
-    private void addActivePromiseCard(String title, String date, String time, String place, String roomCode) {
-        if (cardEmptyPromise != null) {
-            cardEmptyPromise.setVisibility(View.GONE);
-        }
-        if (layoutActivePromiseList == null) {
-            return;
-        }
-        layoutActivePromiseList.setVisibility(View.VISIBLE);
-
+    private PromiseCard addActivePromiseCard(String title, String date, String time, String place, String roomCode) {
         float density = getResources().getDisplayMetrics().density;
         int padH = (int) (20 * density);
         int padV = (int) (18 * density);
         int marginBottom = (int) (12 * density);
 
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackgroundResource(R.drawable.bg_home_card);
         card.setPadding(padH, padV, padH, padV);
         card.setClickable(true);
@@ -254,32 +323,48 @@ public class MainActivity extends AppCompatActivity {
         cardParams.bottomMargin = marginBottom;
         card.setLayoutParams(cardParams);
 
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        ConstraintLayout topRow = new ConstraintLayout(this);
 
         TextView tvTitle = new TextView(this);
         tvTitle.setText(title);
         tvTitle.setTextSize(16f);
         tvTitle.setTextColor(Color.parseColor("#0F172A"));
         tvTitle.setTypeface(null, Typeface.BOLD);
-        tvTitle.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvTitle.setId(View.generateViewId());
+        tvTitle.setMaxLines(1);
+        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
 
         TextView tvBadge = new TextView(this);
+        tvBadge.setId(View.generateViewId());
         tvBadge.setText("대기 중");
         tvBadge.setTextSize(12f);
-        tvBadge.setTextColor(Color.parseColor("#475569"));
+        tvBadge.setTextColor(getColor(R.color.promise_picker_accent));
         tvBadge.setTypeface(null, Typeface.BOLD);
         tvBadge.setBackgroundResource(R.drawable.bg_badge_soft_blue);
         tvBadge.setPadding((int) (14 * density), (int) (6 * density),
                 (int) (14 * density), (int) (6 * density));
 
-        topRow.addView(tvTitle);
-        topRow.addView(tvBadge);
+        ConstraintLayout.LayoutParams titleParams = new ConstraintLayout.LayoutParams(-2, -2);
+        titleParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID;
+        titleParams.endToStart = tvBadge.getId();
+        titleParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
+        titleParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID;
+        titleParams.constrainedWidth = true;
+        titleParams.horizontalChainStyle = ConstraintLayout.LayoutParams.CHAIN_PACKED;
+        titleParams.horizontalBias = 0f;
+        topRow.addView(tvTitle, titleParams);
+
+        ConstraintLayout.LayoutParams badgeParams = new ConstraintLayout.LayoutParams(-2, -2);
+        badgeParams.startToEnd = tvTitle.getId();
+        badgeParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
+        badgeParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID;
+        badgeParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID;
+        badgeParams.setMarginStart(Math.round(8 * density));
+        topRow.addView(tvBadge, badgeParams);
 
         TextView tvMeta = new TextView(this);
-        tvMeta.setText(date + " " + time + " · " + place);
+        String dateTime = (date + " " + time).trim();
+        tvMeta.setText(dateTime.isEmpty() ? place : place.isEmpty() ? dateTime : dateTime + " · " + place);
         tvMeta.setTextSize(13f);
         tvMeta.setTextColor(Color.parseColor("#64748B"));
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(
@@ -289,9 +374,19 @@ public class MainActivity extends AppCompatActivity {
         metaParams.topMargin = (int) (8 * density);
         tvMeta.setLayoutParams(metaParams);
 
-        card.addView(topRow);
-        card.addView(tvMeta);
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.addView(topRow);
+        details.addView(tvMeta);
+        card.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
 
+        ImageView chevron = new ImageView(this);
+        chevron.setImageResource(R.drawable.ic_chevron_end);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int chevronSize = Math.round(20 * density);
+        LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(chevronSize, chevronSize);
+        chevronParams.setMarginStart(Math.round(12 * density));
+        card.addView(chevron, chevronParams);
 
         card.setOnClickListener(v -> {
 
@@ -330,11 +425,20 @@ public class MainActivity extends AppCompatActivity {
                                     PromiseWaitingActivity.class
                             );
 
-                            intent.putExtra("promise_title", title);
+                            String currentTitle = snapshot.getString("roomName");
+                            intent.putExtra("promise_title", currentTitle == null ? title : currentTitle);
                             intent.putExtra("promise_date", date);
                             intent.putExtra("promise_time", time);
-                            intent.putExtra("promise_place", place);
+                            intent.putExtra("promise_place", roomPlace(snapshot, place));
                             intent.putExtra("room_code", safeRoomCode);
+                            Long meetTime = snapshot.getLong("meetTime");
+                            if (meetTime != null) intent.putExtra("meet_time", meetTime.longValue());
+                            Double latitude = snapshot.getDouble("destLatitude");
+                            Double longitude = snapshot.getDouble("destLongitude");
+                            if (latitude != null && longitude != null) {
+                                intent.putExtra("dest_lat", latitude.doubleValue());
+                                intent.putExtra("dest_lng", longitude.doubleValue());
+                            }
 
                             startActivity(intent);
 
@@ -375,6 +479,7 @@ public class MainActivity extends AppCompatActivity {
                     });
         });
         layoutActivePromiseList.addView(card);
+        return new PromiseCard(card, tvTitle, tvMeta, tvBadge, place);
     }
 
 
@@ -600,63 +705,106 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadSavedPromises() {
-
-        Log.d("DawagaLoad", "loadSavedPromises 실행됨");
-
-        if (layoutActivePromiseList == null || cardEmptyPromise == null) {
-            Log.e("DawagaLoad", "화면 레이아웃 연결 실패!");
-            return;
-        }
-
+        if (layoutActivePromiseList == null) return;
+        layoutActivePromiseList.removeCallbacks(refreshPromiseBadges);
+        int loadVersion = ++promiseLoadVersion;
+        layoutActivePromiseList.removeAllViews();
         SharedPreferences p = getSharedPreferences("DawagaPrefs", MODE_PRIVATE);
+        List<PromiseCard> cards = new ArrayList<>();
+        List<Task<DocumentSnapshot>> rooms = new ArrayList<>();
 
         try {
-            String raw = p.getString("saved_promises", "[]");
-            JSONArray arr = new JSONArray(raw);
-
-            Log.d("DawagaLoad",
-                    "저장된 약속 개수: " + arr.length());
-
-            layoutActivePromiseList.removeAllViews();
-
-            if (arr.length() == 0) {
-                cardEmptyPromise.setVisibility(View.VISIBLE);
-                layoutActivePromiseList.setVisibility(View.GONE);
-                return;
-            }
-
-            cardEmptyPromise.setVisibility(View.GONE);
-            layoutActivePromiseList.setVisibility(View.VISIBLE);
-
+            JSONArray arr = new JSONArray(p.getString("saved_promises", "[]"));
             for (int i = arr.length() - 1; i >= 0; i--) {
-                JSONObject obj = arr.getJSONObject(i);
-
-                String title = obj.optString("promise_title");
-                String date = obj.optString("promise_date");
-                String time = obj.optString("promise_time");
-                String place = obj.optString("promise_place");
-                String roomCode = obj.optString("room_code");
-
-                Log.d("DawagaLoad", "카드 추가: " + title);
-
-                addActivePromiseCard(
-                        title,
-                        date,
-                        time,
-                        place,
-                        roomCode
-                );
-
-                Log.d("DawagaLoad",
-                        "현재 카드 개수: " + layoutActivePromiseList.getChildCount());
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj == null) continue;
+                String roomCode = obj.optString("room_code").trim().toUpperCase(Locale.ROOT);
+                if (roomCode.isEmpty() || roomCode.contains("/")) continue;
+                PromiseCard card = addActivePromiseCard(obj.optString("promise_title", "약속"),
+                        obj.optString("promise_date"), obj.optString("promise_time"),
+                        obj.optString("promise_place"), roomCode);
+                cards.add(card);
+                rooms.add(FirebaseFirestore.getInstance().collection("rooms").document(roomCode).get());
             }
-
-            Log.d("DawagaLoad",
-                    "최종 카드 개수: " + layoutActivePromiseList.getChildCount());
-
         } catch (Exception e) {
             Log.e("DawagaLoad", "약속 목록 불러오기 실패", e);
         }
+        updatePromiseListVisibility();
+        if (rooms.isEmpty()) return;
+
+        Tasks.whenAllComplete(rooms).addOnSuccessListener(this, ignored -> {
+            if (loadVersion != promiseLoadVersion) return;
+            long now = System.currentTimeMillis();
+            Map<PromiseCard, Long> meetingTimes = new HashMap<>();
+            Set<PromiseCard> endedCards = new HashSet<>();
+            Calendar tomorrow = Calendar.getInstance();
+            tomorrow.add(Calendar.DAY_OF_YEAR, 1);
+            tomorrow.set(Calendar.HOUR_OF_DAY, 0);
+            tomorrow.set(Calendar.MINUTE, 0);
+            tomorrow.set(Calendar.SECOND, 0);
+            tomorrow.set(Calendar.MILLISECOND, 0);
+            long nextBadgeUpdate = tomorrow.getTimeInMillis();
+            for (int i = 0; i < rooms.size(); i++) {
+                Task<DocumentSnapshot> task = rooms.get(i);
+                if (!task.isSuccessful()) continue;
+                DocumentSnapshot room = task.getResult();
+                PromiseCard card = cards.get(i);
+                String status = room.getString("status");
+                Long meetTime = room.getLong("meetTime");
+                if (meetTime != null && meetTime > 0) {
+                    meetingTimes.put(card, meetTime);
+                    updatePromiseDetails(card, room, meetTime);
+                }
+                if ("CLOSED".equals(status) || "CLOSING".equals(status) || "EXPIRED".equals(status)) {
+                    card.badge().setText("종료");
+                    endedCards.add(card);
+                    continue;
+                }
+                if (!"ACTIVE".equals(status)) continue;
+                if (meetTime == null || meetTime <= 0) continue;
+                if (meetTime <= now) {
+                    boolean ended = LocationRules.isShareEnded(now, meetTime);
+                    card.badge().setText(ended ? "종료" : "진행 중");
+                    if (ended) endedCards.add(card);
+                    else nextBadgeUpdate = Math.min(nextBadgeUpdate, LocationRules.shareEndMillis(meetTime));
+                } else {
+                    card.badge().setText(daysUntilPromise(now, meetTime));
+                    nextBadgeUpdate = Math.min(nextBadgeUpdate, meetTime);
+                }
+            }
+            cards.sort(Comparator.comparingInt((PromiseCard card) -> endedCards.contains(card) ? 1 : 0)
+                    .thenComparingLong(card -> meetingTimes.getOrDefault(card, Long.MAX_VALUE)));
+            layoutActivePromiseList.removeAllViews();
+            for (PromiseCard card : cards) layoutActivePromiseList.addView(card.view());
+            updatePromiseListVisibility();
+            layoutActivePromiseList.postDelayed(refreshPromiseBadges,
+                    Math.max(1L, nextBadgeUpdate - System.currentTimeMillis()));
+        });
+    }
+
+    private static String daysUntilPromise(long now, long meetTime) {
+        TimeZone zone = TimeZone.getDefault();
+        long dayMillis = 24 * 60 * 60 * 1000L;
+        long today = Math.floorDiv(now + zone.getOffset(now), dayMillis);
+        long meetingDay = Math.floorDiv(meetTime + zone.getOffset(meetTime), dayMillis);
+        long days = meetingDay - today;
+        return days <= 0 ? "D-Day" : "D-" + days;
+    }
+
+    private static String roomPlace(DocumentSnapshot room, String savedPlace) {
+        String place = room.getString("place");
+        return place == null || place.trim().isEmpty() ? savedPlace : place.trim();
+    }
+
+    private void updatePromiseDetails(PromiseCard card, DocumentSnapshot room, long meetTime) {
+        String name = room.getString("roomName");
+        if (name != null && !name.trim().isEmpty()) card.title().setText(name);
+        Date meeting = new Date(meetTime);
+        String day = DateFormat.format("M월 d일 (EEE)", meeting).toString();
+        String time = DateFormat.getTimeFormat(this).format(meeting);
+        String place = roomPlace(room, card.place());
+        card.details().setText(day + " " + time + " · "
+                + (place.trim().isEmpty() ? "장소 이름 미등록" : place));
     }
 
     private void startCountdownTimer(long durationMillis, String roomCode) {
@@ -728,6 +876,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        promiseLoadVersion++;
+        if (layoutActivePromiseList != null) layoutActivePromiseList.removeCallbacks(refreshPromiseBadges);
         if (mapView != null) mapView.pause();
     }
 

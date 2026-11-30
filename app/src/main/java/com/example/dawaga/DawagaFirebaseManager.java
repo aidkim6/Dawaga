@@ -5,17 +5,21 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
+import com.example.dawaga.location.LocationRules;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.SetOptions;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 public class DawagaFirebaseManager {
 
@@ -87,6 +91,18 @@ public class DawagaFirebaseManager {
             String hostId,
             OnRoomCallback callback
     ) {
+        createRoom(roomName, "", destLat, destLng, meetTimeMillis, hostId, callback);
+    }
+
+    public void createRoom(
+            String roomName,
+            String place,
+            double destLat,
+            double destLng,
+            long meetTimeMillis,
+            String hostId,
+            OnRoomCallback callback
+    ) {
         if (hostId == null || hostId.trim().isEmpty()) {
             callback.onFailure(
                     new Exception("방장 사용자 정보가 없습니다.")
@@ -96,6 +112,7 @@ public class DawagaFirebaseManager {
 
         createUniqueRoom(
                 roomName,
+                place,
                 destLat,
                 destLng,
                 meetTimeMillis,
@@ -108,6 +125,7 @@ public class DawagaFirebaseManager {
 
     private void createUniqueRoom(
             String roomName,
+            String place,
             double destLat,
             double destLng,
             long meetTimeMillis,
@@ -135,6 +153,7 @@ public class DawagaFirebaseManager {
                     if (snapshot.exists()) {
                         createUniqueRoom(
                                 roomName,
+                                place,
                                 destLat,
                                 destLng,
                                 meetTimeMillis,
@@ -166,6 +185,7 @@ public class DawagaFirebaseManager {
 
                                 roomData.put("roomCode", roomCode);
                                 roomData.put("roomName", roomName);
+                                if (!place.isEmpty()) roomData.put("place", place);
                                 roomData.put("destLatitude", destLat);
                                 roomData.put("destLongitude", destLng);
                                 roomData.put("meetTime", meetTimeMillis);
@@ -397,13 +417,20 @@ public class DawagaFirebaseManager {
             String roomCode,
             OnRoomStatusListener listener
     ) {
+        listenRoomDetails(roomCode, room -> {
+            String status = room.getString("status");
+            if (status != null) listener.onStatusChanged(status);
+        });
+    }
+
+    public void listenRoomDetails(String roomCode, Consumer<DocumentSnapshot> listener) {
         if (roomListener != null) {
             roomListener.remove();
             roomListener = null;
         }
 
         roomListener = db.collection("rooms")
-                .document(roomCode.toUpperCase())
+                .document(roomCode.trim().toUpperCase(Locale.ROOT))
                 .addSnapshotListener((snapshot, error) -> {
 
                     if (error != null) {
@@ -411,15 +438,43 @@ public class DawagaFirebaseManager {
                         return;
                     }
 
-                    if (snapshot != null && snapshot.exists()) {
-
-                        String status = snapshot.getString("status");
-
-                        if (status != null) {
-                            listener.onStatusChanged(status);
-                        }
-                    }
+                    if (snapshot != null && snapshot.exists()) listener.accept(snapshot);
                 });
+    }
+
+    public static boolean canEditRoom(String userId, String hostId, String status, long meetTime, long now) {
+        return userId != null && !userId.isEmpty() && userId.equals(hostId)
+                && "ACTIVE".equals(status) && meetTime > 0
+                && !LocationRules.isShareWindow(now, meetTime);
+    }
+
+    public void updateRoomDetails(String roomCode, String userId, String title, String date,
+                                  String time, String place, double lat, double lng,
+                                  long meetTime, OnRoomCallback callback) {
+        DocumentReference roomRef = db.collection("rooms").document(roomCode.trim().toUpperCase(Locale.ROOT));
+        db.runTransaction(transaction -> {
+            DocumentSnapshot room = transaction.get(roomRef);
+            Long currentTime = room.getLong("meetTime");
+            long now = System.currentTimeMillis();
+            if (!room.exists() || currentTime == null
+                    || !canEditRoom(userId, room.getString("hostId"), room.getString("status"), currentTime, now)
+                    || LocationRules.isShareWindow(now, meetTime)) {
+                throw new FirebaseFirestoreException("약속을 수정할 수 있는 시간이 지났거나 방장이 아니에요.",
+                        FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+            }
+
+            Map<String, Object> changes = new HashMap<>();
+            changes.put("roomName", title);
+            changes.put("date", date);
+            changes.put("time", time);
+            changes.put("place", place);
+            changes.put("destLatitude", lat);
+            changes.put("destLongitude", lng);
+            changes.put("meetTime", meetTime);
+            changes.put("expirationTime", LocationRules.shareEndMillis(meetTime));
+            transaction.update(roomRef, changes);
+            return changes;
+        }).addOnSuccessListener(callback::onSuccess).addOnFailureListener(callback::onFailure);
     }
 
     // ==============================
@@ -474,17 +529,20 @@ public class DawagaFirebaseManager {
                 );
             }
 
+            Object meetTimeValue = roomSnapshot.get("meetTime");
+            long meetTime = meetTimeValue instanceof Number ? ((Number) meetTimeValue).longValue() : 0L;
+            long now = System.currentTimeMillis();
+            if (meetTime > now) {
+                throw new IllegalStateException("약속 시간이 되면 마감할 수 있습니다.");
+            }
+
             transaction.update(
                     roomRef,
                     "status", "CLOSING",
-                    "closingAt", System.currentTimeMillis()
+                    "closingAt", now
             );
 
-            Object meetTimeValue = roomSnapshot.get("meetTime");
-
-            return meetTimeValue instanceof Number
-                    ? ((Number) meetTimeValue).longValue()
-                    : 0L;
+            return meetTime;
 
         }).addOnSuccessListener(meetTime -> {
 

@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Dawaga.Launch" parent="Theme.Dawaga">
+        <item name="android:windowSplashScreenBackground">@color/bg_system_bars</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launch_logo</item>
+    </style>
+</resources>

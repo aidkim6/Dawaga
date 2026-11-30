@@ -4,10 +4,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_screen"
+    android:background="@color/bg_system_bars"
     tools:context=".PromiseWaitingActivity">
 
-    <!-- 하단 고정 영역: 안내 문구 + 위치 공유 타이머 버튼 -->
+    <!-- 하단 고정 버튼 -->
     <LinearLayout
         android:id="@+id/layout_waiting_bottom"
         android:layout_width="match_parent"
@@ -17,22 +17,13 @@
         android:paddingHorizontal="20dp"
         android:paddingBottom="24dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="14dp"
-            android:text="약속 10분 전부터 위치 공유가 시작돼요."
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-
         <Button
             android:id="@+id/btn_confirm_promise_info"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:background="@drawable/bg_primary_button"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_setup_button"
             android:stateListAnimator="@null"
-            android:text="약속 위치공유 타이머"
+            android:text="위치 공유 타이머"
             android:textAllCaps="false"
             android:textColor="@color/white"
             android:textSize="16sp"
@@ -51,7 +42,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
-            android:paddingTop="24dp"
+            android:paddingTop="12dp"
             android:paddingBottom="20dp">
 
             <!-- 상단 헤더: < 약속 대기실 -->
@@ -138,15 +129,25 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/tv_waiting_status_badge"
+                    android:id="@+id/tv_waiting_share_start"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:text="위치 공유 · 약속 10분 전 시작"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_waiting_status_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
                     android:background="@drawable/bg_badge_soft_blue"
-                    android:paddingHorizontal="16dp"
+                    android:paddingHorizontal="12dp"
                     android:paddingVertical="7dp"
-                    android:text="대기 중"
-                    android:textColor="@color/primary_blue"
+                    android:text="내 위치 · 공유 전"
+                    android:textColor="@color/promise_picker_accent"
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>

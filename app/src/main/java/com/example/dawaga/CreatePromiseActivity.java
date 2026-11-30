@@ -18,6 +18,7 @@ import java.util.Locale;
 
 public class CreatePromiseActivity extends AppCompatActivity {
 
+    static final String EXTRA_EDIT_ROOM = "edit_room_code";
     private EditText etPromiseName;
     private TextView tvSelectedDate;
     private TextView tvSelectedTime;
@@ -45,6 +46,18 @@ public class CreatePromiseActivity extends AppCompatActivity {
         tvSelectedDate = findViewById(R.id.tv_selected_date);
         tvSelectedTime = findViewById(R.id.tv_selected_time);
         Button btnNextPlace = findViewById(R.id.btn_next_place);
+        boolean editing = getIntent().hasExtra(EXTRA_EDIT_ROOM);
+        if (editing) {
+            TextView heading = findViewById(R.id.tv_create_promise_heading);
+            heading.setText("약속 수정");
+            if (savedInstanceState == null) {
+                etPromiseName.setText(getIntent().getStringExtra("promise_title"));
+                meeting.setTimeInMillis(getIntent().getLongExtra("meet_time", System.currentTimeMillis()));
+                applyDate(meeting.get(Calendar.YEAR), meeting.get(Calendar.MONTH) + 1,
+                        meeting.get(Calendar.DAY_OF_MONTH));
+                applyTime(meeting.get(Calendar.HOUR_OF_DAY), meeting.get(Calendar.MINUTE));
+            }
+        }
         if (savedInstanceState != null) {
             selectedDateStr = savedInstanceState.getString("date", "");
             selectedTimeStr = savedInstanceState.getString("time", "");
@@ -126,6 +139,7 @@ public class CreatePromiseActivity extends AppCompatActivity {
         meeting.set(Calendar.SECOND, 0);
         meeting.set(Calendar.MILLISECOND, 0);
         setupLauncher.launch(new Intent(this, PromiseSetupActivity.class)
+                .putExtras(getIntent())
                 .putExtra("promise_title", title)
                 .putExtra("promise_date", selectedDateStr)
                 .putExtra("promise_time", selectedTimeStr)

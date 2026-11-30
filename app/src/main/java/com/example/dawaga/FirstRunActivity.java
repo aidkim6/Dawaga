@@ -107,7 +107,11 @@ public class FirstRunActivity extends AppCompatActivity {
         brand.setBackground(screen.shape(Color.WHITE, true));
         brand.setPadding(screen.dp(20), screen.dp(24), screen.dp(20), screen.dp(24));
         brand.setMinimumHeight(screen.dp(164));
-        screen.add(brand, screen.label("다와가", 42, SetupScreen.INK, true), -2, 0);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setContentDescription(getString(R.string.app_name));
+        brand.addView(logo, new LinearLayout.LayoutParams(screen.dp(180), screen.dp(64)));
         screen.add(brand, screen.label("약속 장소에 누가 먼저 도착할까?", 15, SetupScreen.INK, false), -2, 12);
         screen.add(screen.content, brand, -2, 64);
 

@@ -4,18 +4,18 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_screen"
+    android:background="@color/bg_system_bars"
     tools:context=".CreatePromiseActivity">
 
     <!-- 하단 고정 버튼 -->
     <Button
         android:id="@+id/btn_next_place"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="56dp"
         android:layout_alignParentBottom="true"
         android:layout_marginHorizontal="20dp"
         android:layout_marginBottom="24dp"
-        android:background="@drawable/bg_primary_button"
+        android:background="@drawable/bg_setup_button"
         android:stateListAnimator="@null"
         android:text="다음: 장소 선택"
         android:textAllCaps="false"
@@ -56,6 +56,7 @@
                     app:tint="@color/text_primary" />
 
                 <TextView
+                    android:id="@+id/tv_create_promise_heading"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="약속 만들기"
