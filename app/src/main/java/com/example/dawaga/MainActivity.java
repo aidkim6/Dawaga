@@ -757,6 +757,10 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if ("CLOSED".equals(status) || "CLOSING".equals(status) || "EXPIRED".equals(status)) {
                     card.badge().setText("종료");
+                    card.badge().setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(Color.parseColor("#E5E7EB"))
+                    );
+                    card.badge().setTextColor(Color.parseColor("#252525"));
                     endedCards.add(card);
                     continue;
                 }
@@ -765,15 +769,25 @@ public class MainActivity extends AppCompatActivity {
                 if (meetTime <= now) {
                     boolean ended = LocationRules.isShareEnded(now, meetTime);
                     card.badge().setText(ended ? "종료" : "진행 중");
-                    if (ended) endedCards.add(card);
-                    else nextBadgeUpdate = Math.min(nextBadgeUpdate, LocationRules.shareEndMillis(meetTime));
+
+                    if (ended) {
+                        card.badge().setBackgroundTintList(
+                                android.content.res.ColorStateList.valueOf(Color.parseColor("#E5E7EB"))
+                        );
+                        card.badge().setTextColor(Color.parseColor("#252525"));
+                        endedCards.add(card);
+                    } else {
+                        nextBadgeUpdate = Math.min(nextBadgeUpdate, LocationRules.shareEndMillis(meetTime));
+                    }
                 } else {
                     card.badge().setText(ShareCountdown.formatDayBadge(now, meetTime));
                     nextBadgeUpdate = Math.min(nextBadgeUpdate, meetTime);
                 }
             }
             cards.sort(Comparator.comparingInt((PromiseCard card) -> endedCards.contains(card) ? 1 : 0)
-                    .thenComparingLong(card -> meetingTimes.getOrDefault(card, Long.MAX_VALUE)));
+                    .thenComparing(Comparator.comparingLong(
+                            card -> meetingTimes.getOrDefault(card, Long.MAX_VALUE)
+                    ).reversed()));
             layoutActivePromiseList.removeAllViews();
             for (PromiseCard card : cards) layoutActivePromiseList.addView(card.view());
             updatePromiseListVisibility();
