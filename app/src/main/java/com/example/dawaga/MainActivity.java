@@ -806,8 +806,14 @@ public class MainActivity extends AppCompatActivity {
                     card.badge().setText(ended ? "종료" : "진행 중");
 
                     if (ended) {
+
+                        // Firestore 자동 종료 요청
+                        firebaseManager.autoCloseRoomAfterExpiration(room.getId());
+
                         card.badge().setBackgroundTintList(
-                                android.content.res.ColorStateList.valueOf(Color.parseColor("#E5E7EB"))
+                                android.content.res.ColorStateList.valueOf(
+                                        Color.parseColor("#E5E7EB")
+                                )
                         );
                         card.badge().setTextColor(Color.parseColor("#252525"));
                         endedCards.add(card);

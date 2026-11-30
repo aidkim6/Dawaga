@@ -419,7 +419,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
                         Toast.makeText(
                                 ArrivalStatusActivity.this,
-                                "약속 시간이 지나 위치 공유와 약속이 종료되었어요.",
+                                "약속 시간 30분이 지나, 약속이 자동 종료되었어요.",
                                 Toast.LENGTH_LONG
                         ).show();
                     }
