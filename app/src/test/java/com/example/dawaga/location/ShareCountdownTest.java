@@ -4,10 +4,25 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import java.util.Calendar;
+
 public class ShareCountdownTest {
 
     private static final long MEET = 1_800_000_000_000L;
     private static final long SHARE_START = MEET - 10 * 60 * 1000L;
+
+    @Test
+    public void 날짜_배지는_자정을_기준으로_계산한다() {
+        Calendar now = Calendar.getInstance();
+        now.clear();
+        now.set(2026, Calendar.NOVEMBER, 30, 23, 50);
+        Calendar start = (Calendar) now.clone();
+        start.add(Calendar.DAY_OF_MONTH, 25);
+        start.set(Calendar.HOUR_OF_DAY, 17);
+
+        assertEquals("D-25", ShareCountdown.formatDayBadge(now.getTimeInMillis(), start.getTimeInMillis()));
+        assertEquals("D-Day", ShareCountdown.formatDayBadge(start.getTimeInMillis() - 1, start.getTimeInMillis()));
+    }
 
     @Test
     public void 공유_시작은_약속_10분_전() {

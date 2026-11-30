@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.example.dawaga.location.LocationRules;
+import com.example.dawaga.location.ShareCountdown;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -57,7 +58,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TimeZone;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -768,7 +768,7 @@ public class MainActivity extends AppCompatActivity {
                     if (ended) endedCards.add(card);
                     else nextBadgeUpdate = Math.min(nextBadgeUpdate, LocationRules.shareEndMillis(meetTime));
                 } else {
-                    card.badge().setText(daysUntilPromise(now, meetTime));
+                    card.badge().setText(ShareCountdown.formatDayBadge(now, meetTime));
                     nextBadgeUpdate = Math.min(nextBadgeUpdate, meetTime);
                 }
             }
@@ -780,15 +780,6 @@ public class MainActivity extends AppCompatActivity {
             layoutActivePromiseList.postDelayed(refreshPromiseBadges,
                     Math.max(1L, nextBadgeUpdate - System.currentTimeMillis()));
         });
-    }
-
-    private static String daysUntilPromise(long now, long meetTime) {
-        TimeZone zone = TimeZone.getDefault();
-        long dayMillis = 24 * 60 * 60 * 1000L;
-        long today = Math.floorDiv(now + zone.getOffset(now), dayMillis);
-        long meetingDay = Math.floorDiv(meetTime + zone.getOffset(meetTime), dayMillis);
-        long days = meetingDay - today;
-        return days <= 0 ? "D-Day" : "D-" + days;
     }
 
     private static String roomPlace(DocumentSnapshot room, String savedPlace) {
