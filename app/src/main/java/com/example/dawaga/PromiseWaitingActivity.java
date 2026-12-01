@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -482,10 +481,7 @@ public class PromiseWaitingActivity extends AppCompatActivity {
     }
 
     private MaterialAlertDialogBuilder dialogBuilder() {
-        GradientDrawable surface = new GradientDrawable();
-        surface.setColor(Color.WHITE);
-        surface.setCornerRadius(24 * getResources().getDisplayMetrics().density);
-        return new MaterialAlertDialogBuilder(this).setBackground(surface);
+        return new MaterialAlertDialogBuilder(this).setBackground(getDrawable(R.drawable.bg_promise_dialog));
     }
 
     private void showPromiseDetailDialog() {

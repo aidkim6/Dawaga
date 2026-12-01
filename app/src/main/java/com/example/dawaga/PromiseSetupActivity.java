@@ -203,7 +203,7 @@ public class PromiseSetupActivity extends AppCompatActivity {
                 icon.setBounds(0, 0, bitmap.getWidth(), bitmap.getHeight());
                 icon.draw(new Canvas(bitmap));
                 pinStyles = map.getLabelManager().addLabelStyles(LabelStyles.from(
-                        LabelStyle.from(bitmap).setAnchorPoint(0.5f, 1f)));
+                        LabelStyle.from(bitmap).setAnchorPoint(0.5f, 35f / 36f)));
                 if (selected == null) {
                     map.moveCamera(CameraUpdateFactory.newCenterPosition(LatLng.from(37.5665, 126.9780), 12));
                 } else {
@@ -296,10 +296,12 @@ public class PromiseSetupActivity extends AppCompatActivity {
     }
 
     private void updatePin() {
-        if (map == null || map.getLabelManager() == null || map.getLabelManager().getLayer() == null) return;
+        if (selected == null || map == null || pinStyles == null || map.getLabelManager() == null) return;
+        var layer = map.getLabelManager().getLayer();
+        if (layer == null) return;
         LatLng point = LatLng.from(selected.latitude(), selected.longitude());
         if (pin != null) pin.remove();
-        pin = map.getLabelManager().getLayer().addLabel(LabelOptions.from(point).setStyles(pinStyles));
+        pin = layer.addLabel(LabelOptions.from(point).setStyles(pinStyles));
         map.moveCamera(CameraUpdateFactory.newCenterPosition(point, 16));
     }
 
