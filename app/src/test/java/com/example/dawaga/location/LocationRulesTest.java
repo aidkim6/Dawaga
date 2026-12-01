@@ -23,8 +23,9 @@ public class LocationRulesTest {
     @Test
     public void 추정시간은_분당_80m_올림() {
         assertEquals(0, LocationRules.estimateMinutes(30));
-        assertEquals(1, LocationRules.estimateMinutes(60));
-        assertEquals(2, LocationRules.estimateMinutes(90));
+        assertEquals(0, LocationRules.estimateMinutes(200));
+        assertEquals(3, LocationRules.estimateMinutes(201));
+        assertEquals(4, LocationRules.estimateMinutes(241));
         assertEquals(10, LocationRules.estimateMinutes(800));
         assertEquals(13, LocationRules.estimateMinutes(1000));
     }

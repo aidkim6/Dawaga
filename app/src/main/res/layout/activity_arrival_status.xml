@@ -157,7 +157,7 @@
         android:gravity="center"
         android:layout_marginTop="6dp"
         android:layout_marginBottom="12dp"
-        android:text="도착 판정 기준: 약속 장소 반경 50m 이내"
+        android:text="도착 판정 기준: 약속 장소 반경 200m 이내"
         android:textColor="#94A3B8"
         android:textSize="11sp"/>
 

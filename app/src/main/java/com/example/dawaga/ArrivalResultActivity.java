@@ -8,20 +8,15 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
-import android.widget.LinearLayout;
 import android.view.View;
 import android.location.Address;
 import android.location.Geocoder;
 import java.io.IOException;
-import java.util.Locale;
-
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.example.dawaga.location.PromiseEndConfirmDialog;
 
 import java.util.List;
 import java.util.Map;
@@ -47,6 +42,8 @@ public class ArrivalResultActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_arrival_result);
+        getSupportFragmentManager().setFragmentResultListener(PromiseEndConfirmDialog.TAG, this,
+                (key, result) -> goHome());
 
         // 이전 화면으로 돌아가기
         TextView btnBack = findViewById(R.id.btn_back_arrival_result);
@@ -174,22 +171,10 @@ public class ArrivalResultActivity extends AppCompatActivity {
         });
 
         btnEndMeeting.setOnClickListener(v -> {
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("약속 종료")
-                    .setMessage("약속을 종료하고 홈으로 돌아갈까요?")
-                    .setNegativeButton("취소", null)
-                    .setPositiveButton("확인", (d, which) -> goHome())
-                    .create();
-
-            dialog.setOnShowListener(d -> {
-                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                        .setTextColor(Color.parseColor("#555555"));
-
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                        .setTextColor(getColor(R.color.promise_picker_accent));
-            });
-
-            dialog.show();
+            var fragments = getSupportFragmentManager();
+            if (fragments.findFragmentByTag(PromiseEndConfirmDialog.TAG) == null && !fragments.isStateSaved()) {
+                new PromiseEndConfirmDialog().showNow(fragments, PromiseEndConfirmDialog.TAG);
+            }
         });
 
         // Firestore에서 실시간 도착 정보 받기

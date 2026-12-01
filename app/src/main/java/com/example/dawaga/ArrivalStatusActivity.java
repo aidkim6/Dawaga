@@ -10,7 +10,11 @@ import com.example.dawaga.location.PromiseEndedActivity;
 import com.example.dawaga.location.ShareCountdown;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.graphics.Point;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -30,18 +34,25 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kakao.vectormap.KakaoMap;
+import com.kakao.vectormap.GestureType;
 import com.kakao.vectormap.KakaoMapReadyCallback;
 import com.kakao.vectormap.LatLng;
 import com.kakao.vectormap.MapLifeCycleCallback;
 import com.kakao.vectormap.MapView;
 import com.kakao.vectormap.camera.CameraUpdateFactory;
+import com.kakao.vectormap.label.Label;
 import com.kakao.vectormap.label.LabelOptions;
 import com.kakao.vectormap.label.LabelStyle;
 import com.kakao.vectormap.label.LabelStyles;
 import com.kakao.vectormap.label.LabelTextBuilder;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class ArrivalStatusActivity extends AppCompatActivity {
 
@@ -49,6 +60,10 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
     private MapView mapView;
     private KakaoMap kakaoMap;
+    private LabelStyles memberPinStyles;
+    private LabelStyles myLocationPinStyles;
+    private List<?> sharedMembers = Collections.emptyList();
+    private final Map<String, Label> memberPins = new HashMap<>();
 
     private TextView tvMemberCount;
     private Button btnCloseRoom;
@@ -185,6 +200,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
             String status = room.getString("status");
             roomActive = "ACTIVE".equals(status);
             renderCloseRoomButton();
+            renderMemberPins();
             handleRoomStatus(status);
         });
     }
@@ -365,6 +381,8 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                     }
 
                     adapter.updateMembers(members);
+                    sharedMembers = members;
+                    renderMemberPins();
 
                     if (tvMemberCount != null) {
                         tvMemberCount.setText(
@@ -373,6 +391,59 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                     }
                 }
         );
+    }
+
+    private void renderMemberPins() {
+        if (kakaoMap == null || memberPinStyles == null || myLocationPinStyles == null) return;
+        var layer = kakaoMap.getLabelManager().getLayer();
+        if (layer == null) return;
+
+        long now = System.currentTimeMillis();
+        Set<String> visibleMembers = new HashSet<>();
+        if (roomActive && meetTimeMillis > 0 && LocationRules.isShareWindow(now, meetTimeMillis)
+                && !LocationRules.isShareEnded(now, meetTimeMillis)) {
+            int width = mapView.getWidth();
+            int height = mapView.getHeight();
+            for (Object entry : sharedMembers) {
+                if (!(entry instanceof Map<?, ?> member)
+                        || !(member.get("userId") instanceof String userId) || userId.isEmpty()
+                        || !(member.get("latitude") instanceof Number latitude)
+                        || !(member.get("longitude") instanceof Number longitude)) continue;
+                double lat = latitude.doubleValue();
+                double lng = longitude.doubleValue();
+                if (!Double.isFinite(lat) || !Double.isFinite(lng)
+                        || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat == 0.0 && lng == 0.0)) continue;
+
+                LatLng position = LatLng.from(lat, lng);
+                Point point = kakaoMap.toScreenPoint(position);
+                if (point == null || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) continue;
+                visibleMembers.add(userId);
+                String nickname = member.get("nickname") instanceof String name && !name.trim().isEmpty()
+                        ? name.trim() : "참여자";
+                Label pin = memberPins.get(userId);
+                if (pin == null) {
+                    LabelStyles styles = userId.equals(myUserId) ? myLocationPinStyles : memberPinStyles;
+                    Label newPin = layer.addLabel(LabelOptions.from(position).setStyles(styles)
+                            .setTexts(new LabelTextBuilder().setTexts(nickname)));
+                    if (newPin != null) memberPins.put(userId, newPin);
+                } else {
+                    if (!position.equals(pin.getPosition())) pin.moveTo(position);
+                    String[] texts = pin.getTexts();
+                    if (texts == null || texts.length == 0 || !nickname.equals(texts[0])) {
+                        pin.changeText(new LabelTextBuilder().setTexts(nickname));
+                    }
+                }
+            }
+        }
+
+        Iterator<Map.Entry<String, Label>> pins = memberPins.entrySet().iterator();
+        while (pins.hasNext()) {
+            Map.Entry<String, Label> pin = pins.next();
+            if (!visibleMembers.contains(pin.getKey())) {
+                pin.getValue().remove();
+                pins.remove();
+            }
+        }
     }
 
     // 위치 공유 세션 생성
@@ -454,6 +525,10 @@ public class ArrivalStatusActivity extends AppCompatActivity {
 
                     @Override
                     public void onMapDestroy() {
+                        kakaoMap = null;
+                        memberPinStyles = null;
+                        myLocationPinStyles = null;
+                        memberPins.clear();
                         Log.d(TAG, "지도 종료");
                     }
 
@@ -469,6 +544,19 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                     public void onMapReady(KakaoMap kakaoMap) {
 
                         ArrivalStatusActivity.this.kakaoMap = kakaoMap;
+                        for (GestureType gesture : GestureType.values()) {
+                            if (gesture != GestureType.Unknown) kakaoMap.setGestureEnable(gesture, false);
+                        }
+                        memberPinStyles = kakaoMap.getLabelManager().addLabelStyles(
+                                LabelStyles.from(createPinStyle(R.drawable.ic_member_map_pin)
+                                        .setAnchorPoint(0.5f, 0.5f)
+                                        .setTextStyles(13, Color.BLACK, 2, Color.WHITE)));
+                        myLocationPinStyles = kakaoMap.getLabelManager().addLabelStyles(
+                                LabelStyles.from(createPinStyle(R.drawable.mascot, 28)
+                                        .setAnchorPoint(0.5f, 0.5f)
+                                        .setTextStyles(13, Color.BLACK, 2, Color.WHITE)));
+                        kakaoMap.setOnCameraMoveEndListener((map, position, gesture) -> renderMemberPins());
+                        kakaoMap.setOnViewportChangeListener((map, viewport) -> renderMemberPins());
 
                         kakaoMap.moveCamera(
                                 CameraUpdateFactory.newCenterPosition(
@@ -484,21 +572,20 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                         LabelStyles styles = kakaoMap.getLabelManager()
                                 .addLabelStyles(
                                         LabelStyles.from(
-                                                LabelStyle.from(R.drawable.ic_destination_pin)
-                                                        .setTextStyles(16, Color.BLACK)
+                                                createPinStyle(R.drawable.ic_destination_pin)
+                                                        .setAnchorPoint(0.5f, 22f / 24f)
                                         )
                                 );
 
 // 약속 장소에 마커 표시
                         LabelOptions options = LabelOptions.from(
                                         LatLng.from(destinationLat, destinationLng)
-                                ).setStyles(styles)
-                                .setTexts(
-                                        new LabelTextBuilder().setTexts("약속 장소"));
+                                ).setStyles(styles).setRank(1);
 // 지도에 마커 추가
                         kakaoMap.getLabelManager()
                                 .getLayer()
                                 .addLabel(options);
+                        renderMemberPins();
                     }
 
                     @Override
@@ -515,6 +602,21 @@ public class ArrivalStatusActivity extends AppCompatActivity {
                     }
                 }
         );
+    }
+
+    private LabelStyle createPinStyle(int iconResource) {
+        return createPinStyle(iconResource, 0);
+    }
+
+    private LabelStyle createPinStyle(int iconResource, int sizeDp) {
+        Drawable icon = getDrawable(iconResource);
+        int size = Math.round(sizeDp * getResources().getDisplayMetrics().density);
+        int width = size > 0 ? size : icon.getIntrinsicWidth();
+        int height = size > 0 ? size : icon.getIntrinsicHeight();
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        icon.setBounds(0, 0, bitmap.getWidth(), bitmap.getHeight());
+        icon.draw(new Canvas(bitmap));
+        return LabelStyle.from(bitmap);
     }
 
     // 위치 공유 시작
@@ -568,6 +670,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
         if (mapView != null) {
             mapView.resume();
         }
+        renderMemberPins();
 
         if (!isRoomEnded) {
             startLocationSharingIfReady();
