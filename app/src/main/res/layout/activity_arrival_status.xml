@@ -75,7 +75,7 @@
     <!-- 지도 -->
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="190dp"
+        android:layout_height="300dp"
         android:background="@drawable/bg_arrival_map"
         android:clipToOutline="true">
 
