@@ -27,7 +27,7 @@ public final class LocationRules {
     public static final long SHARE_END_AFTER_MS = 30 * 60 * 1000L;
 
     /** 이 거리(m) 안으로 들어오면 도착 */
-    public static final double ARRIVAL_RADIUS_M = 50.0;
+    public static final double ARRIVAL_RADIUS_M = 200.0;
 
     /** 추정 시간 계산용 도보 속도(m/분). 도착 현황 목록(MemberStatusAdapter)과 맞춤 */
     public static final double WALKING_METERS_PER_MIN = 80.0;

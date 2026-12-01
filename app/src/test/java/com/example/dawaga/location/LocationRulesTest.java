@@ -13,10 +13,11 @@ import org.junit.Test;
 public class LocationRulesTest {
 
     @Test
-    public void 반경_50m_경계에서_도착_판정() {
+    public void 반경_200m_경계에서_도착_판정() {
+        assertTrue(LocationRules.isArrived(200.0));
+        assertTrue(LocationRules.isArrived(100.0));
         assertTrue(LocationRules.isArrived(50.0));
-        assertTrue(LocationRules.isArrived(12.3));
-        assertFalse(LocationRules.isArrived(50.1));
+        assertFalse(LocationRules.isArrived(200.1));
     }
 
     @Test
