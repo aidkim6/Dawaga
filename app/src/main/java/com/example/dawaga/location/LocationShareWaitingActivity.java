@@ -157,7 +157,7 @@ public class LocationShareWaitingActivity extends AppCompatActivity {
                 String updatedPlace = room.getString("place");
                 if (updatedPlace != null && !updatedPlace.trim().isEmpty()) placeName = updatedPlace;
                 if (resumed) onTick();
-            });
+            }, this::finish);
         }
 
         // 처음 들어왔을 때 권한이 없으면 미리 받아 둔다 (공유 시간에 막히지 않도록)

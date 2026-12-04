@@ -234,71 +234,49 @@ public class ConfirmJoinActivity extends AppCompatActivity {
         String savedNickname = prefs.getString("nickname", "참여자");
 
         if (savedUserId != null && !savedUserId.isEmpty()) {
-            saveJoinedPromiseToPrefs(prefs, roomCode, title, date, time, place);
-            firebaseManager.updateMyLocation(roomCode, savedUserId, savedNickname, 0.0, 0.0, false);
-
-            ArrayList<String> nextMembers = new ArrayList<>(memberNicknames);
-            if (!nextMembers.contains(savedNickname)) {
-                nextMembers.add(savedNickname);
-            }
-
-            Intent intent = new Intent(ConfirmJoinActivity.this, PromiseWaitingActivity.class);
-            intent.putExtra("room_code", roomCode);
-            intent.putExtra("user_id", savedUserId);
-            intent.putExtra("nickname", savedNickname);
-            intent.putExtra("promise_title", title);
-            intent.putExtra("promise_date", date);
-            intent.putExtra("promise_time", time);
-            intent.putExtra("promise_place", place);
-            intent.putStringArrayListExtra("participants", nextMembers);
-            startActivity(intent);
-            finish();
+            joinAndOpenRoom(prefs, savedUserId, savedNickname);
             return;
         }
 
-        firebaseManager.registerUser(ConfirmJoinActivity.this, savedNickname, new DawagaFirebaseManager.OnUserRegisteredListener() {
+        firebaseManager.registerUser(this, savedNickname, new DawagaFirebaseManager.OnUserRegisteredListener() {
             @Override
             public void onSuccess(String userId, String nickname) {
-                prefs.edit()
-                        .putString("userId", userId)
-                        .putString("nickname", nickname)
-                        .apply();
-                saveJoinedPromiseToPrefs(prefs, roomCode, title, date, time, place);
-
-                firebaseManager.updateMyLocation(roomCode, userId, nickname, 0.0, 0.0, false);
-
-                runOnUiThread(() -> {
-                    ArrayList<String> nextMembers = new ArrayList<>(memberNicknames);
-                    if (!nextMembers.contains(nickname)) {
-                        nextMembers.add(nickname);
-                    }
-
-                    Intent intent = new Intent(ConfirmJoinActivity.this, PromiseWaitingActivity.class);
-                    intent.putExtra("room_code", roomCode);
-                    intent.putExtra("user_id", userId);
-                    intent.putExtra("nickname", nickname);
-                    intent.putExtra("promise_title", title);
-                    intent.putExtra("promise_date", date);
-                    intent.putExtra("promise_time", time);
-                    intent.putExtra("promise_place", place);
-                    intent.putStringArrayListExtra("participants", nextMembers);
-                    startActivity(intent);
-                    finish();
-                });
+                joinAndOpenRoom(prefs, userId, nickname);
             }
 
             @Override
             public void onFailure(Exception e) {
-                runOnUiThread(() -> {
-                    btnJoin.setEnabled(true);
-                    Toast.makeText(
-                            ConfirmJoinActivity.this,
-                            "약속 참여에 실패했습니다.",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                });
+                showJoinFailure();
             }
         });
+    }
+
+    private void joinAndOpenRoom(SharedPreferences prefs, String userId, String nickname) {
+        firebaseManager.addRoomMember(roomCode, userId, nickname).addOnSuccessListener(ignored -> {
+            saveJoinedPromiseToPrefs(prefs, roomCode, title, date, time, place);
+            if (isFinishing() || isDestroyed()) return;
+
+            ArrayList<String> nextMembers = new ArrayList<>(memberNicknames);
+            if (!nextMembers.contains(nickname)) nextMembers.add(nickname);
+
+            Intent intent = new Intent(this, PromiseWaitingActivity.class)
+                    .putExtra("room_code", roomCode)
+                    .putExtra("user_id", userId)
+                    .putExtra("nickname", nickname)
+                    .putExtra("promise_title", title)
+                    .putExtra("promise_date", date)
+                    .putExtra("promise_time", time)
+                    .putExtra("promise_place", place)
+                    .putStringArrayListExtra("participants", nextMembers);
+            startActivity(intent);
+            finish();
+        }).addOnFailureListener(error -> showJoinFailure());
+    }
+
+    private void showJoinFailure() {
+        if (isFinishing() || isDestroyed()) return;
+        btnJoin.setEnabled(true);
+        Toast.makeText(this, "약속에 참여하지 못했어요. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show();
     }
 
     private void saveJoinedPromiseToPrefs(

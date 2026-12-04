@@ -739,6 +739,22 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    static void removeSavedPromise(android.content.Context context, String roomCode) {
+        SharedPreferences prefs = context.getSharedPreferences("DawagaPrefs", MODE_PRIVATE);
+        try {
+            JSONArray saved = new JSONArray(prefs.getString("saved_promises", "[]"));
+            for (int i = saved.length() - 1; i >= 0; i--) {
+                JSONObject promise = saved.optJSONObject(i);
+                if (promise != null && roomCode.equalsIgnoreCase(promise.optString("room_code").trim())) {
+                    saved.remove(i);
+                }
+            }
+            prefs.edit().putString("saved_promises", saved.toString()).apply();
+        } catch (org.json.JSONException e) {
+            Log.e(TAG, "저장된 약속 삭제 실패", e);
+        }
+    }
+
     private void loadSavedPromises() {
         if (layoutActivePromiseList == null) return;
         layoutActivePromiseList.removeCallbacks(refreshPromiseBadges);
@@ -784,6 +800,11 @@ public class MainActivity extends AppCompatActivity {
                 if (!task.isSuccessful()) continue;
                 DocumentSnapshot room = task.getResult();
                 PromiseCard card = cards.get(i);
+                if (!room.exists() && !room.getMetadata().isFromCache() && !room.getMetadata().hasPendingWrites()) {
+                    removeSavedPromise(this, room.getId());
+                    cards.set(i, null);
+                    continue;
+                }
                 String status = room.getString("status");
                 Long meetTime = room.getLong("meetTime");
                 if (meetTime != null && meetTime > 0) {
@@ -830,6 +851,7 @@ public class MainActivity extends AppCompatActivity {
             List<PromiseCard> pastCards = new ArrayList<>();
 
             for (PromiseCard card : cards) {
+                if (card == null) continue;
                 if (endedCards.contains(card)) {
                     pastCards.add(card);
                 } else {

@@ -5,19 +5,24 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
+import com.google.android.gms.tasks.Task;
 import com.example.dawaga.location.LocationRules;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.MetadataChanges;
 import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.Source;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -286,6 +291,68 @@ public class DawagaFirebaseManager {
     // 내 위치 업데이트
     // ==============================
 
+    public Task<Void> addRoomMember(String roomCode, String userId, String nickname) {
+        DocumentReference roomRef = db.collection("rooms").document(roomCode.toUpperCase(Locale.ROOT));
+        DocumentReference memberRef = roomRef.collection("members").document(userId);
+        return db.runTransaction(transaction -> {
+            if (!"ACTIVE".equals(transaction.get(roomRef).getString("status"))) {
+                throw new IllegalStateException("약속방에 참여할 수 없습니다.");
+            }
+            if (!transaction.get(memberRef).exists()) {
+                Map<String, Object> member = new HashMap<>();
+                member.put("userId", userId);
+                member.put("nickname", nickname);
+                member.put("status", "MOVING");
+                member.put("joinedAt", System.currentTimeMillis());
+                transaction.set(memberRef, member);
+                transaction.update(roomRef, "membershipVersion", FieldValue.increment(1L));
+            }
+            return null;
+        });
+    }
+
+    public Task<Void> leaveRoom(String roomCode, String userId) {
+        DocumentReference roomRef = db.collection("rooms").document(roomCode.toUpperCase(Locale.ROOT));
+        DocumentReference memberRef = roomRef.collection("members").document(userId);
+        return db.runTransaction(transaction -> {
+            DocumentSnapshot room = transaction.get(roomRef);
+            if (!room.exists()) return null;
+            if (!"ACTIVE".equals(room.getString("status")) || userId.equals(room.getString("hostId"))) {
+                throw new IllegalStateException("약속방에서 나갈 수 없습니다.");
+            }
+            if (transaction.get(memberRef).exists()) {
+                transaction.delete(memberRef);
+                transaction.update(roomRef, "membershipVersion", FieldValue.increment(1L));
+            }
+            return null;
+        });
+    }
+
+    public Task<Void> deleteRoom(String roomCode, String userId) {
+        DocumentReference roomRef = db.collection("rooms").document(roomCode.toUpperCase(Locale.ROOT));
+        return roomRef.get(Source.SERVER).onSuccessTask(initialRoom ->
+                roomRef.collection("members").get(Source.SERVER).onSuccessTask(members ->
+                        db.<Void>runTransaction(transaction -> {
+                            DocumentSnapshot room = transaction.get(roomRef);
+                            if (!room.exists()) return null;
+                            if (!"ACTIVE".equals(room.getString("status")) || !userId.equals(room.getString("hostId"))) {
+                                throw new IllegalStateException("약속을 삭제할 수 없습니다.");
+                            }
+                            // Ensure the membership query still covers every participant.
+                            if (!Objects.equals(initialRoom.getLong("membershipVersion"), room.getLong("membershipVersion"))
+                                    || !Objects.equals(initialRoom.getLong("createdAt"), room.getLong("createdAt"))) {
+                                throw new IllegalStateException("참가자 목록이 변경되었습니다.");
+                            }
+                            for (DocumentSnapshot member : members.getDocuments()) {
+                                transaction.delete(member.getReference());
+                            }
+                            transaction.delete(roomRef);
+                            return null;
+                        })
+                )
+        );
+    }
+
     public void updateMyLocation(
             String roomCode,
             String userId,
@@ -320,8 +387,8 @@ public class DawagaFirebaseManager {
             DocumentSnapshot memberSnapshot =
                     transaction.get(memberRef);
 
-            if (memberSnapshot.exists()
-                    && "ARRIVED".equals(
+            if (!memberSnapshot.exists()
+                    || "ARRIVED".equals(
                     memberSnapshot.getString("status"))) {
                 return false;
             }
@@ -424,6 +491,10 @@ public class DawagaFirebaseManager {
     }
 
     public void listenRoomDetails(String roomCode, Consumer<DocumentSnapshot> listener) {
+        listenRoomDetails(roomCode, listener, () -> {});
+    }
+
+    public void listenRoomDetails(String roomCode, Consumer<DocumentSnapshot> listener, Runnable onMissing) {
         if (roomListener != null) {
             roomListener.remove();
             roomListener = null;
@@ -431,14 +502,19 @@ public class DawagaFirebaseManager {
 
         roomListener = db.collection("rooms")
                 .document(roomCode.trim().toUpperCase(Locale.ROOT))
-                .addSnapshotListener((snapshot, error) -> {
+                .addSnapshotListener(MetadataChanges.INCLUDE, (snapshot, error) -> {
 
                     if (error != null) {
                         Log.e(TAG, "방 상태 감지 실패", error);
                         return;
                     }
 
-                    if (snapshot != null && snapshot.exists()) listener.accept(snapshot);
+                    if (snapshot == null) return;
+                    if (snapshot.exists()) {
+                        listener.accept(snapshot);
+                    } else if (!snapshot.getMetadata().isFromCache() && !snapshot.getMetadata().hasPendingWrites()) {
+                        onMissing.run();
+                    }
                 });
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delete_promise_title">약속을 삭제할까요?</string>
+    <string name="delete_promise_message">모든 참가자의 목록에서 약속이 사라지고 초대 코드를 사용할 수 없어요. 삭제한 약속은 복구할 수 없어요.</string>
+    <string name="delete_promise_action">삭제하기</string>
+</resources>

@@ -62,6 +62,7 @@ public class PromiseWaitingActivity extends AppCompatActivity {
     private String place;
     private String roomCode;
     private String roomStatus = "ACTIVE";
+    private boolean removingRoom;
 
     private long meetTimeMillis = 0L;
     private double destLat = 37.5926;
@@ -115,7 +116,9 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         renderParticipants();
 
         startListeningMembers();
-        firebaseManager.listenRoomDetails(roomCode, this::applyRoomDetails);
+        firebaseManager.listenRoomDetails(roomCode, this::applyRoomDetails, () -> {
+            if (!removingRoom) returnHome("삭제된 약속이에요.");
+        });
 
         btnBack.setOnClickListener(v -> finish());
         btnMore.setOnClickListener(this::showPromiseSettingsPopup);
@@ -189,6 +192,17 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         Button tvShowPromiseInfo = popupView.findViewById(R.id.tv_show_promise_info);
         Button btnCopyPromiseCode = popupView.findViewById(R.id.btn_copy_promise_code);
         Button btnEditPromise = popupView.findViewById(R.id.btn_edit_promise);
+        Button btnRemovePromise = popupView.findViewById(R.id.btn_remove_promise);
+        String userId = getSharedPreferences("DawagaPrefs", MODE_PRIVATE).getString("userId", null);
+        boolean isHost = hostId != null && hostId.equals(userId);
+        boolean canRemove = userId != null && hostId != null && "ACTIVE".equals(roomStatus);
+        btnRemovePromise.setVisibility(canRemove ? View.VISIBLE : View.GONE);
+        btnRemovePromise.setEnabled(!removingRoom);
+        btnRemovePromise.setText(isHost ? "약속 삭제하기" : "약속방 나가기");
+        btnRemovePromise.setOnClickListener(v -> {
+            popupWindow.dismiss();
+            confirmRoomRemoval(userId, isHost);
+        });
         btnEditPromise.setOnClickListener(v -> {
             popupWindow.dismiss();
             openPromiseEditor();
@@ -205,6 +219,55 @@ public class PromiseWaitingActivity extends AppCompatActivity {
         });
 
         popupWindow.showAsDropDown(anchor, -(popupWidth - anchor.getWidth()), 0);
+    }
+
+    private void confirmRoomRemoval(String userId, boolean deleteRoom) {
+        if (deleteRoom) {
+            View content = getLayoutInflater().inflate(R.layout.dialog_delete_promise, null);
+            TextView promiseName = content.findViewById(R.id.tv_delete_promise_name);
+            promiseName.setText(title);
+            AlertDialog dialog = dialogBuilder().setView(content).show();
+            content.findViewById(R.id.btn_cancel_delete_promise).setOnClickListener(v -> dialog.dismiss());
+            content.findViewById(R.id.btn_confirm_delete_promise).setOnClickListener(v -> {
+                dialog.dismiss();
+                removeRoom(userId, true);
+            });
+            return;
+        }
+
+        dialogBuilder()
+                .setTitle("약속방에서 나갈까요?")
+                .setMessage("참가자 목록과 내 약속 목록에서 빠지고 위치 공유가 중단돼요.")
+                .setNegativeButton("취소", null)
+                .setPositiveButton("나가기", (dialog, which) -> removeRoom(userId, false))
+                .show();
+    }
+
+    private void removeRoom(String userId, boolean deleteRoom) {
+        removingRoom = true;
+        btnConfirmInfo.setEnabled(false);
+        (deleteRoom ? firebaseManager.deleteRoom(roomCode, userId)
+                : firebaseManager.leaveRoom(roomCode, userId))
+                .addOnSuccessListener(ignored -> returnHome(deleteRoom
+                        ? "약속을 삭제했어요." : "약속방에서 나왔어요."))
+                .addOnFailureListener(error -> {
+                    removingRoom = false;
+                    btnConfirmInfo.setEnabled(true);
+                    android.util.Log.e("PromiseWaiting", "약속방 처리 실패", error);
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this, "처리하지 못했어요. 다시 시도해 주세요.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+    }
+
+    private void returnHome(String message) {
+        MainActivity.removeSavedPromise(this, roomCode);
+        if (isFinishing() || isDestroyed()) return;
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
     }
 
     private void openPromiseEditor() {
