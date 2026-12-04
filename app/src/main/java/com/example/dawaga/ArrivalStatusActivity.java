@@ -202,7 +202,7 @@ public class ArrivalStatusActivity extends AppCompatActivity {
             renderCloseRoomButton();
             renderMemberPins();
             handleRoomStatus(status);
-        });
+        }, this::finish);
     }
 
     private boolean isHostOfActiveRoom() {
