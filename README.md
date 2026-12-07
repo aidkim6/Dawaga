@@ -1,23 +1,28 @@
+<img width="1789" height="637" alt="dawaga-logo-final" src="https://github.com/user-attachments/assets/8c3e3744-813a-47de-8beb-c3cd198302cb" />
 <div align="center">
-  <img src="dawaga/mascot.svg" width="144" alt="손을 흔드는 다와가 마스코트" />
+
+
+
   <h1>다와가 · Dawaga</h1>
-  <p><strong>“어디야? 다 와가?”</strong></p>
+  <p><strong>“너 어디야? 다 와가?”</strong></p>
   <p>약속 장소로 향하는 친구들의 위치와 도착 현황을 한눈에 확인하는 Android 앱입니다.</p>
 </div>
 
 ## 앱 미리보기
 
 <p align="center">
-  <img src="dawaga/first.png" width="220" alt="다와가 첫 화면" />
-  <img src="dawaga/promise.png" width="220" alt="다와가 약속 화면" />
-  <img src="dawaga/ready.png" width="220" alt="다와가 약속 준비 화면" />
+  <img width="1184" height="666" alt="image" src="https://github.com/user-attachments/assets/2ad9c0a5-63a9-470f-88fb-4b47a4f363bd" />
+
+  <img width="1196" height="678" alt="image" src="https://github.com/user-attachments/assets/9edc9b63-d19d-42f8-af58-c458cce11a74" />
+
+ <img width="1206" height="674" alt="image" src="https://github.com/user-attachments/assets/59d3ca1c-9a5b-48b5-b610-5a8808898579" />
+
 </p>
 
 ## 왜 다와가를 만들었나요?
 
-친구들과 약속을 잡으면 늘 같은 대화가 오갔어요. “너 어디야?” 하고 물으면 “다 와가!”라는 답이 돌아왔지만, 막상 늦는 일이 잦았어요. 기다리는 사람은 친구가 얼마나 가까이 왔는지 몰라 다시 물어봐야 했고요.
-
-그래서 그 말에서 이름을 따 **다와가**를 만들었어요. 약속 시간이 가까워지면 친구가 어디쯤 왔고 얼마나 남았는지, 채팅으로 한 명씩 묻지 않아도 지도에서 확인할 수 있어요.
+친구들과 약속을 잡으면 늘 같은 대화. “너 어디야?” 하고 물으면 “다 와가!”라는 답이 돌아왔지만, 막상 늦는 일이 잦았고 기다리는 친구는 계속 어디쯤이야? 라고 물어보는 상황이 발생한다. </br>
+그래서 그 말에서 이름을 따온 **다와가**를 만들게 되었다. 약속 시간이 가까워지면 친구가 어디쯤 왔고 얼마나 남았는지, 채팅으로 한 명씩 묻지 않아도 지도에서 확인이 가능하다.
 
 ## 주요 기능
 
